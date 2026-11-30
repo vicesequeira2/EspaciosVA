@@ -6282,6 +6282,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const btnMover = btnConfirm;
     const desdeCampo = state.zones[found.zoneKey][found.campoIdx].campo;
     if((await askMoveOrCancel(e.plate, zoneInfo(found.zoneKey).label, desdeCampo, zoneInfo(z).label, c, true)) !== "move") return;
+    if(isAvaluoUser()){
+      // Avalúo: antes de guardar el movimiento se ofrece editar datos (evita hacerlo en un segundo paso); después sale el panel de fotos.
+      const ed = await preguntarEditarAntesDeGuardar({ plate: e.plate, aseguradora: e.aseguradora || "", modelo: e.modelo || "", color: e.color || "", ot: e.ot || "", circulacion: e.circulacion || "", llave: e.llave || "" });
+      e.aseguradora = ed.aseguradora; e.modelo = ed.modelo; e.color = ed.color; e.circulacion = ed.circulacion; e.llave = ed.llave;
+      if(ed.ot) e.ot = ed.ot; else delete e.ot;
+    }
     await runGuarded(btnMover, "Moviendo…", async ()=>{
       const ok = await qrMoverVehiculo(found, z, c);
       const placa = e.plate;
@@ -6813,7 +6819,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   // ---- Sugerencias de placa mientras se escribe (Entregar, CC, Taller, Etapas, Mover varios, QR manual) ----
   // Si la placa está en el inventario, se va mostrando a medida que coincide; si no, hay que escribirla completa.
   // Solo ayuda a escribir: elegir una sugerencia llena el campo, no ejecuta ninguna acción.
-  const SUG_SEL = "#entregaPlaca, #ccPanelPlaca, #tallerPlaca, #avaPanelPlaca, #mmPlaca, #qrManualPlate";
+  const SUG_SEL = "#entregaPlaca, #updEntregarPlaca, #ccPanelPlaca, #tallerPlaca, #avaPanelPlaca, #mmPlaca, #qrManualPlate";
   let sugBox = null, sugInput = null, sugActivo = -1, sugItems = [];
   function sugQuitarHint(){ document.querySelectorAll(".sugHint").forEach(h => h.remove()); }
   function sugCerrar(){ if(sugBox){ sugBox.remove(); sugBox = null; } sugInput = null; sugActivo = -1; sugItems = []; sugQuitarHint(); }
@@ -10547,6 +10553,27 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
     showToast(`📤 ${marcadas.map(x => x.plate).join(", ")} pasó a Sin ubicación (ya no estaba en el espacio)`, 4500);
   }
+  // Usuario Avalúo: al mover un vehículo que ya está en el inventario, se pregunta si quiere editar algún dato
+  // antes de guardar (así no hay que hacerlo en un segundo paso) y recién después sale el panel de fotos.
+  async function preguntarEditarAntesDeGuardar(v){
+    const no = document.getElementById("dupModalCancel"); const no0 = no ? no.textContent : "";
+    try{
+      if(no) no.textContent = "No, guardar así";
+      const quiere = await confirmGrande("✏️ ¿Querés editar algún dato antes de guardar?",
+        `<p style="font-size:1.1rem;margin:8px 0;"><b>${escapeHtml(v.plate)}</b> ya está en el inventario. Se va a mover y mantiene sus datos actuales.</p>`, "Sí, editar datos");
+      if(!quiere) return v;
+      const f = (id, label, val, ph) => `<label style="display:block;margin-top:8px;font-weight:700;">${label}</label><input type="text" id="${id}" value="${escapeHtml(val || "")}" placeholder="${ph || ""}" style="width:100%;padding:10px;font-size:1.05rem;border-radius:8px;border:1px solid #d7d8d3;box-sizing:border-box;">`;
+      const sel = (id, label, val, opts) => `<label style="display:block;margin-top:8px;font-weight:700;">${label}</label><select id="${id}" style="width:100%;padding:10px;font-size:1.05rem;border-radius:8px;border:1px solid #d7d8d3;box-sizing:border-box;">${opts.map(o => `<option value="${o[0]}" ${o[0] === (val || "") ? "selected" : ""}>${o[1]}</option>`).join("")}</select>`;
+      if(no) no.textContent = "Seguir sin cambiar";
+      const html = f("edAsesor", "Asesor", v.aseguradora) + f("edModelo", "Modelo", v.modelo) + f("edColor", "Color", v.color) + f("edOt", "# de OT", v.ot) +
+        sel("edCirc", "Circula", v.circulacion, [["", "Sin indicar"], ["puede", "Puede circular"], ["no", "Se recomienda que no circule"]]) +
+        sel("edLlave", "Llave", v.llave, [["", "Sin indicar"], ["tablero", "En tablero"], ["vehiculo", "En el vehículo"]]);
+      const ok = await confirmGrande(`✏️ Editar datos de ${escapeHtml(v.plate)}`, html, "Guardar con los cambios");
+      if(!ok) return v;
+      const g = id => { const e = document.querySelector("#dupModalMsg #" + id); return e ? String(e.value || "").trim() : ""; };
+      return Object.assign({}, v, { aseguradora: g("edAsesor"), modelo: g("edModelo"), color: g("edColor"), ot: normalizarOT(g("edOt")), circulacion: g("edCirc"), llave: g("edLlave") });
+    } finally { if(no) no.textContent = no0; }
+  }
   async function addPlateToZone(zoneKey, campoLabel, plateRaw, aseguradoraRaw, modeloRaw, position, colorRaw, circulacionRaw, llaveRaw, referenciaRaw, otRaw){
     const plate = normalizePlate(plateRaw);
     if(!plate) return false;
@@ -10580,6 +10607,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if(!ot) ot = dupEntry.ot || "";
       if(!circulacion) circulacion = dupEntry.circulacion || "";
       if(!llave) llave = dupEntry.llave || "";
+      if(isAvaluoUser()){
+        const ed = await preguntarEditarAntesDeGuardar({ plate, aseguradora, modelo, color, ot, circulacion, llave });
+        ({ aseguradora, modelo, color, ot, circulacion, llave } = ed);
+      }
       removePlateAt(dup.zoneKey, dup.campoIdx, dup.plateIdx);
     }
 
@@ -16236,6 +16267,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
             <button type="button" id="kioskToggleBtn" class="kioskModeBtn" style="flex:0 0 auto;">🖥️ Modo kiosco</button>
           </div>
         </div>
+          ${(currentUser.role === "actualizacion" || currentUser.role === "admin") ? `
+        <div id="updEntregarBox" style="display:flex; gap:8px; align-items:stretch; margin-top:10px;">
+          <input type="text" id="updEntregarPlaca" placeholder="🏁 Entregar placa a cliente…" autocomplete="off" autocapitalize="characters" style="flex:1; min-width:0; padding:10px 12px; border-radius:8px; border:1px solid #d7d8d3; font-weight:800; letter-spacing:.06em; text-transform:uppercase;">
+          <button type="button" id="updEntregarBtn" class="secondaryBtn" style="flex:0 0 auto; font-weight:800; padding:8px 12px;">🏁 Entregar</button>
+          <button type="button" id="updEntregarQr" class="qrSearchBtnInline" title="Escanear QR para entregar">🔳</button>
+        </div>` : ``}
         <div id="updBrowseSection">
           <div style="display:flex; gap:8px; align-items:stretch;">
             <input type="text" id="updSearchInput" placeholder="Buscar por placa, asesor o modelo…" style="flex:1; min-width:0; padding:10px 12px; border-radius:8px; border:1px solid #d7d8d3;">
@@ -16265,6 +16302,15 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         <div id="updSpaceInfo"></div>
       </div>
     `;
+      { // Entregar placa a cliente desde Actualizar (sin ir a otra pestaña)
+        const ei = holder.querySelector("#updEntregarPlaca"), eb = holder.querySelector("#updEntregarBtn"), eq = holder.querySelector("#updEntregarQr");
+        if(ei && eb){
+          const go = async ()=>{ const p = normalizePlate(ei.value); if(!p){ ei.focus(); return; } eb.disabled = true; try{ const ok = await entregaDesdeBusqueda(p); if(ok) ei.value = ""; } finally { eb.disabled = false; } };
+          eb.addEventListener("click", go);
+          ei.addEventListener("keydown", e=>{ if(e.key === "Enter"){ e.preventDefault(); go(); } });
+          if(eq) eq.addEventListener("click", ()=> abrirRecorridoQr("entregar"));
+        }
+      }
     const browseSection = holder.querySelector("#updBrowseSection");
     const searchInput = holder.querySelector("#updSearchInput");
     const listFilterInput = searchInput; // un solo buscador para todo: salta a la placa y también filtra el listado de abajo
