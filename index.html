@@ -10034,9 +10034,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function loadImageFromFile(file){
     return new Promise((resolve, reject)=>{
       const img = new Image();
-      img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error("No se pudo leer la imagen"));
-      img.src = URL.createObjectURL(file);
+      const url = URL.createObjectURL(file);
+      img.onload = () => { resolve(img); setTimeout(()=>{ try{ URL.revokeObjectURL(url); }catch(e){} }, 0); };
+      img.onerror = () => { try{ URL.revokeObjectURL(url); }catch(e){} reject(new Error("No se pudo leer la imagen")); };
+      img.src = url;
     });
   }
   // Placa con el mismo estilo de la tarjeta del vehículo (verde si puede circular, roja si no).
@@ -10062,7 +10063,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       const cv = document.createElement("canvas"); cv.width = tw; cv.height = Math.round(th);
       const cx = cv.getContext("2d"); cx.drawImage(img, 0, 0, tw, th);
       if(plate) dibujarPlacaSobreFoto(cx, tw / 2, Math.min(th * 0.18 + 40, th / 2), tw * 0.6, plate, circulacion);
-      return new Promise(resolve => cv.toBlob(blob => resolve(blob), "image/jpeg", 0.85));
+      return new Promise((resolve, reject) => cv.toBlob(blob => blob ? resolve(blob) : reject(new Error("toBlob vacío (sin memoria)")), "image/jpeg", 0.85));
     }
     const [img1, img2] = await Promise.all([loadImageFromFile(file1), loadImageFromFile(file2)]);
     const targetWidth = Math.min(img1.width, img2.width, 1400);
@@ -10078,7 +10079,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     ctx.drawImage(img1, 0, 0, targetWidth, h1);
     ctx.drawImage(img2, 0, h1 + gap, targetWidth, h2);
     if(plate) dibujarPlacaSobreFoto(ctx, targetWidth / 2, h1 + gap / 2, targetWidth * 0.6, plate, circulacion);
-    return new Promise(resolve => canvas.toBlob(blob => resolve(blob), "image/jpeg", 0.85));
+    return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("toBlob vacío (sin memoria)")), "image/jpeg", 0.85));
   }
 
   // Antes de abrir el modal a sacar fotos (cuando se toca un vehículo ya
@@ -10177,6 +10178,15 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     closeBtn.textContent = isAutoPrompt ? "Omitir" : "Cerrar";
 
     let file1 = null, file2 = null;
+    // La imagen con la placa se arma EN SEGUNDO PLANO apenas se eligen las fotos. Compartir exige que el toque sea "reciente"
+    // (unos segundos): si se armara recién al tocar Compartir, en celulares lentos o fotos pesadas el sistema lo rechazaba.
+    let imagenListaP = null, imagenToken = 0;
+    function prepararImagen(){
+      const tk = ++imagenToken;
+      if(!(file1 || file2)){ imagenListaP = null; return; }
+      const p = createPhotoCollage(file1 || file2, file1 && file2 ? file2 : null, plate, circulacion).then(b => new File([b], `${plate}.jpg`, { type: "image/jpeg" }));
+      imagenListaP = p; p.catch(()=>{ if(tk === imagenToken) imagenListaP = null; });
+    }
     const shareHint = document.getElementById("photoReportShareHint");
     function updateShareState(){
       const hayFoto = !!(file1 || file2);
@@ -10184,7 +10194,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if(shareHint) shareHint.style.display = hayFoto ? "none" : "block";
     }
     function resetSlots(){
-      file1 = null; file2 = null;
+      file1 = null; file2 = null; imagenToken++; imagenListaP = null;
       input1.value = ""; input2.value = "";
       slot1.classList.remove("hasPhoto"); slot1.style.backgroundImage = "";
       slot1.querySelector(".photoReportSlotText").textContent = "Foto 1";
@@ -10201,7 +10211,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       slot1.style.backgroundImage = `url(${URL.createObjectURL(f)})`;
       slot1.classList.add("hasPhoto");
       slot1.querySelector(".photoReportSlotText").textContent = "✓ Foto 1";
-      updateShareState();
+      updateShareState(); prepararImagen();
     }
     function onInput2Change(){
       const f = input2.files && input2.files[0];
@@ -10210,7 +10220,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       slot2.style.backgroundImage = `url(${URL.createObjectURL(f)})`;
       slot2.classList.add("hasPhoto");
       slot2.querySelector(".photoReportSlotText").textContent = "✓ Foto 2";
-      updateShareState();
+      updateShareState(); prepararImagen();
     }
     // Mismo texto que ya se arma para "Compartir" — se separó en una
     // función aparte para que el botón de WhatsApp use exactamente lo
@@ -10252,24 +10262,37 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     // nada, o false si este navegador no tiene compartir nativo.
     async function tryNativeShare(text){
       if(!navigator.share) return false;
+      const sueltas = [file1, file2].filter(Boolean);
       let files;
-      // Una o dos fotos: se combinan en una sola imagen con la placa (mismo estilo de la tarjeta) en el centro / arriba.
       try{
-        const blob = await createPhotoCollage(file1 || file2, file1 && file2 ? file2 : null, plate, circulacion);
-        files = [new File([blob], `${plate}.jpg`, { type: "image/jpeg" })];
+        if(!imagenListaP) prepararImagen();
+        files = [await imagenListaP];
       }catch(collageError){
         console.error("No se pudo armar la imagen con la placa, se comparten las fotos sueltas", collageError);
-        files = [file1, file2].filter(Boolean);
+        files = sueltas;
       }
-      const shareData = { title: `Vehículo ${plate}`, text };
-      if(files.length && navigator.canShare && navigator.canShare({ files })){
-        shareData.files = files;
+      const puedeArchivos = (f)=> !!(f.length && navigator.canShare && navigator.canShare({ files: f }));
+      if(!puedeArchivos(files) && files !== sueltas && puedeArchivos(sueltas)) files = sueltas;
+      if(!puedeArchivos(files)){
+        // Este celular/navegador no deja compartir archivos: se avisa en vez de mandar solo el texto como si todo hubiera salido bien.
+        showToast("Este navegador no puede compartir las fotos. Abrí la app desde Chrome (o Safari) y probá de nuevo.", 6000, true);
+        return "aborted";
       }
+      const intentar = async (f)=>{ await navigator.share({ title: `Vehículo ${plate}`, text, files: f }); };
       try{
-        await navigator.share(shareData);
+        await intentar(files);
         return true;
       }catch(e){
         if(e && e.name === "AbortError") return "aborted"; // cerró el selector sin elegir nada: no es un error real
+        if(e && e.name === "NotAllowedError"){
+          showToast("El celular pidió confirmar el toque. Tocá Compartir otra vez (ya está lista la imagen).", 6000, true);
+          return "aborted";
+        }
+        // Falló con la imagen armada: se reintenta una vez con las fotos sueltas
+        if(files !== sueltas && puedeArchivos(sueltas)){
+          console.error("Falló compartir la imagen armada, se reintenta con las fotos sueltas", e);
+          await intentar(sueltas); return true;
+        }
         throw e;
       }
     }
@@ -10300,7 +10323,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         // el selector sin elegir nada, no es un error que haya que avisar.
       }catch(e){
         console.error("Error al compartir el reporte con fotos", e);
-        showToast("No se pudo compartir.");
+        showToast("No se pudo compartir" + (e && e.name ? " (" + e.name + ")" : "") + ". Probá de nuevo; si sigue, guardá las fotos y mandalas a mano.", 6000, true);
       }finally{
         updateShareState();
         shareBtn.textContent = textoOriginalBtn;
