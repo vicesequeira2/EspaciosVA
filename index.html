@@ -12944,7 +12944,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function runSearch(q){
     q = q.trim().toUpperCase();
     if(!q){ searchResults.classList.remove("show"); searchResults.innerHTML=""; return; }
-    const rows = Busq.filtrar(buildResumenRows(), q);
+    // Lo que está en "Sin ubicación" no tiene lugar real: no se muestra en la búsqueda general (se gestiona desde Actualizar / Admin).
+    const rows = Busq.filtrar(buildResumenRows().filter(r => r.zoneKey !== SIN_UBICACION_KEY), q);
     if(rows.length===0){
       searchResults.innerHTML = `<div class="searchItem searchEmpty" style="cursor:default;">${busqVacioHtml(q)}</div>`;
     } else {
