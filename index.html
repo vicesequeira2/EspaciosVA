@@ -3655,6 +3655,7 @@ html[data-theme="dark"] mark.searchHighlight{ background:#854d0e; color:#fff; }
       <button id="exportBtn" style="display:none;">Excel</button>
       <button id="exportZoneBtn" style="display:none;">Esta zona</button>
       <button id="shareExportBtn" style="display:none;">📤</button>
+      <button id="listaEnvioBtn" title="Enviar varias placas">📋</button>
       <button id="logoutBtn" title="Cerrar sesión">🚪</button>
     </div>
   </div>
@@ -6220,6 +6221,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if(refQr === null) return false;
     }
     const snap = snapshotZones();
+    let ausentesHechas = [];
+    if(opts && opts.ausentes && opts.ausentes.length){
+      ausentesHechas = aplicarAusentes(destZone, getOrCreateCampo(destZone, destCampo), opts.ausentes);
+    }
     removePlateEntryByRef(fromZone, found.platesArray, e);
     e.lastUpdated = new Date().toISOString();
     if(refQr) e.referencia = refQr; else if(!esPasillo(destCampo)) delete e.referencia;
@@ -6239,6 +6244,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       return false;
     }
     await logUpdate(e.plate, fromZone, fromCampo, destZone, destCampo);
+    for(const x of ausentesHechas){ try{ await logUpdate(x.plate, destZone, destCampo, SIN_UBICACION_KEY, SIN_UBICACION_CAMPO, "ausente"); }catch(er){} }
+    if(ausentesHechas.length) showToast(`📤 ${ausentesHechas.map(x => x.plate).join(", ")} pasó a Sin ubicación (ya no estaba en el espacio)`, 4500);
     if(etapaCambio) await logEtapa(e.plate, etapaCambio[0], etapaCambio[1]);
     return true;
   }
@@ -6275,21 +6282,20 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
     const e = found.platesArray[found.plateIdx];
     const destino = (state.zones[z] || []).find(x => x.campo === c);
-    if(destino && destino.capacidad && destino.plates.length >= destino.capacidad){
-      if(!(await confirmUI(`${zoneInfo(z).label} · ${c} ya está lleno (${destino.plates.length}/${destino.capacidad}). ¿Mover ${e.plate} igual?`))) return;
-    }
-    // Confirmación grande antes de mover de lugar (todos los usuarios)
+    // Una sola pantalla de revisión: movimiento + placas que ya no están (si está lleno) + edición de datos (Avalúo).
     const btnMover = btnConfirm;
     const desdeCampo = state.zones[found.zoneKey][found.campoIdx].campo;
-    if((await askMoveOrCancel(e.plate, zoneInfo(found.zoneKey).label, desdeCampo, zoneInfo(z).label, c, true)) !== "move") return;
-    if(isAvaluoUser()){
-      // Avalúo: antes de guardar el movimiento se ofrece editar datos (evita hacerlo en un segundo paso); después sale el panel de fotos.
-      const ed = await preguntarEditarAntesDeGuardar({ plate: e.plate, aseguradora: e.aseguradora || "", modelo: e.modelo || "", color: e.color || "", ot: e.ot || "", circulacion: e.circulacion || "", llave: e.llave || "" });
+    const rev = await pantallaRevision({ plate: e.plate, fromLabel: zoneInfo(found.zoneKey).label, fromCampo: desdeCampo, toLabel: zoneInfo(z).label, toCampo: c,
+      zoneKey: z, campoObj: destino,
+      datos: isAvaluoUser() ? { plate: e.plate, aseguradora: e.aseguradora || "", modelo: e.modelo || "", color: e.color || "", ot: e.ot || "", circulacion: e.circulacion || "", llave: e.llave || "" } : null });
+    if(!rev) return;
+    if(rev.datos){
+      const ed = rev.datos;
       e.aseguradora = ed.aseguradora; e.modelo = ed.modelo; e.color = ed.color; e.circulacion = ed.circulacion; e.llave = ed.llave;
       if(ed.ot) e.ot = ed.ot; else delete e.ot;
     }
     await runGuarded(btnMover, "Moviendo…", async ()=>{
-      const ok = await qrMoverVehiculo(found, z, c);
+      const ok = await qrMoverVehiculo(found, z, c, { ausentes: rev.ausentes });
       const placa = e.plate;
       qrCerrarMover();
       if(ok){
@@ -9776,6 +9782,88 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }catch(e){ console.error(e); showToast("No se pudo crear la imagen"); }
     if(btn){ btn.disabled = false; btn.textContent = t0; }
   }
+  // ===== Enviar lista de varias placas (texto para WhatsApp u otra app) =====
+  function listaEnvioParsear(txt){
+    const vistos = new Set(), out = [];
+    String(txt || "").split(/[\s,;]+/).forEach(t => {
+      const pl = normalizePlate(t); if(!pl || vistos.has(pl)) return;
+      vistos.add(pl); out.push(pl);
+    });
+    return out;
+  }
+  function listaEnvioFila(pl, extra){
+    const f = findPlate(pl);
+    if(!f) return { plate: pl, ok: false };
+    const campoObj = state.zones[f.zoneKey][f.campoIdx];
+    const e = f.platesArray[f.plateIdx];
+    const zi = zoneInfo(f.zoneKey);
+    let ubic;
+    if(f.zoneKey === SIN_UBICACION_KEY) ubic = "Sin ubicación";
+    else { const pos = posicionTexto(e.plate); ubic = `${zonaConSector(zi.label, campoObj.campo)} · Campo ${campoObj.campo}${pos ? " · " + pos : ""}`; }
+    const veh = [e.modelo, e.color].filter(Boolean).join(" · ");
+    const det = [];
+    if(extra){ if(e.aseguradora) det.push("Asesor: " + e.aseguradora); if(e.ot) det.push("OT: " + e.ot); }
+    if(e.circulacion === "no") det.push("🚫 No se recomienda que circule");
+    return { plate: e.plate, ok: true, veh, ubic, det: det.join(" · ") };
+  }
+  function listaEnvioTexto(placas, extra){
+    const filas = placas.map(pl => listaEnvioFila(pl, extra));
+    const fecha = new Date().toLocaleString("es-CR", { day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit" });
+    let t = `📋 *Vehículos (${filas.length})* · ${fecha}\n`;
+    filas.forEach((r, i) => {
+      t += `\n${i + 1}. *${r.plate}*${r.ok && r.veh ? " — " + r.veh : ""}\n`;
+      if(!r.ok) t += `   ⚠️ No figura en el inventario\n`;
+      else { t += `   📍 ${r.ubic}\n`; if(r.det) t += `   ${r.det}\n`; }
+    });
+    return t.trim();
+  }
+  function abrirListaEnvio(){
+    let ov = document.getElementById("listaEnvioModal");
+    if(!ov){
+      ov = document.createElement("div"); ov.className = "modalOverlay"; ov.id = "listaEnvioModal";
+      ov.innerHTML = `<div class="modalCard" style="max-width:520px;width:100%;max-height:94dvh;overflow-y:auto;">
+        <h3 style="margin-top:0;">📋 Enviar varias placas</h3>
+        <p style="margin:4px 0 8px;font-size:.95rem;color:var(--muted);">Escribí o pegá las placas (separadas por espacio, coma o renglón). Se arma un mensaje con la ubicación de cada una.</p>
+        <textarea id="leInput" rows="4" placeholder="Ej.: BZF709 CL389199, NX350H" style="width:100%;box-sizing:border-box;padding:10px;font-size:1.1rem;text-transform:uppercase;border-radius:10px;border:1px solid #d7d8d3;"></textarea>
+        <label style="display:flex;gap:8px;align-items:center;margin:8px 0;font-size:.95rem;"><input type="checkbox" id="leExtra"> Incluir asesor y # de OT</label>
+        <div id="leCount" style="font-weight:700;margin:6px 0;"></div>
+        <pre id="lePrev" style="white-space:pre-wrap;word-break:break-word;background:#f4f5f2;border-radius:10px;padding:10px;font:inherit;font-size:.95rem;max-height:34vh;overflow:auto;margin:0 0 10px;"></pre>
+        <div class="modalActions" style="flex-wrap:wrap;">
+          <button class="primaryBtn" id="leShare">📤 Compartir</button>
+          <button class="secondaryBtn" id="leCopy">Copiar texto</button>
+          <button class="secondaryBtn" id="leClose">Cerrar</button>
+        </div></div>`;
+      document.body.appendChild(ov);
+      const inp = ov.querySelector("#leInput"), ex = ov.querySelector("#leExtra");
+      const refrescar = ()=>{
+        const pl = listaEnvioParsear(inp.value);
+        const faltan = pl.filter(x => !findPlate(x)).length;
+        ov.querySelector("#leCount").textContent = pl.length ? `${pl.length} placa(s)` + (faltan ? ` · ⚠️ ${faltan} no figura(n) en el inventario` : "") : "";
+        ov.querySelector("#lePrev").textContent = pl.length ? listaEnvioTexto(pl, ex.checked) : "";
+        ov.querySelector("#leShare").disabled = ov.querySelector("#leCopy").disabled = !pl.length;
+      };
+      ov._refrescar = refrescar;
+      inp.addEventListener("input", refrescar); ex.addEventListener("change", refrescar);
+      ov.querySelector("#leClose").addEventListener("click", ()=> ov.classList.remove("show"));
+      ov.querySelector("#leCopy").addEventListener("click", async ()=>{
+        const t = ov.querySelector("#lePrev").textContent; if(!t) return;
+        try{ await navigator.clipboard.writeText(t); showToast("✓ Texto copiado"); }
+        catch(e){ const r = document.createRange(); r.selectNodeContents(ov.querySelector("#lePrev")); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); showToast("Seleccionado: copialo manualmente"); }
+      });
+      ov.querySelector("#leShare").addEventListener("click", async ()=>{
+        const t = ov.querySelector("#lePrev").textContent; if(!t) return;
+        if(navigator.share){
+          try{ await navigator.share({ text: t }); return; }
+          catch(e){ if(e && e.name === "AbortError") return; }
+        }
+        window.open("https://wa.me/?text=" + encodeURIComponent(t), "_blank");
+      });
+    }
+    ov.classList.add("show");
+    ov._refrescar();
+    setTimeout(()=>{ try{ ov.querySelector("#leInput").focus(); }catch(e){} }, 80);
+  }
+  document.getElementById("listaEnvioBtn").addEventListener("click", abrirListaEnvio);
   document.addEventListener("click", ev=>{ const b = ev.target.closest && ev.target.closest(".tarjetaBtn"); if(b && b.dataset.plate) compartirTarjetaPlaca(b.dataset.plate, b); });
   function openViewDetailModal(zoneKey, ci, pi){
     const arr = state.zones[zoneKey];
@@ -10041,10 +10129,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     });
   }
   // Placa con el mismo estilo de la tarjeta del vehículo (verde si puede circular, roja si no).
-  function dibujarPlacaSobreFoto(ctx, cx, cy, w, plate, circulacion){
+  function dibujarPlacaSobreFoto(ctx, cx, cy, w, plate, circulacion, sinSombra){
     const h = w * 190 / 520, x = cx - w/2, y = cy - h/2, k = w / 520;
     ctx.save();
-    ctx.shadowColor = "rgba(0,0,0,.45)"; ctx.shadowBlur = 18 * k; ctx.shadowOffsetY = 6 * k;
+    if(!sinSombra){ ctx.shadowColor = "rgba(0,0,0,.45)"; ctx.shadowBlur = 18 * k; ctx.shadowOffsetY = 6 * k; }
     rrect(ctx, x, y, w, h, 22 * k); ctx.fillStyle = circulacion === "no" ? "#f08c84" : "#4fcfa8"; ctx.fill();
     ctx.shadowColor = "transparent";
     rrect(ctx, x, y, w, h, 22 * k); ctx.lineWidth = 7 * k; ctx.strokeStyle = circulacion === "no" ? "#b3261e" : "#1d8a68"; ctx.stroke();
@@ -10060,9 +10148,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if(!file2){
       const img = await loadImageFromFile(file1);
       const tw = Math.min(img.width, 1400), th = img.height * (tw / img.width);
-      const cv = document.createElement("canvas"); cv.width = tw; cv.height = Math.round(th);
-      const cx = cv.getContext("2d"); cx.drawImage(img, 0, 0, tw, th);
-      if(plate) dibujarPlacaSobreFoto(cx, tw / 2, Math.min(th * 0.18 + 40, th / 2), tw * 0.6, plate, circulacion);
+      // La placa va en una franja propia ARRIBA de la foto: así nunca tapa el vehículo.
+      const bw = Math.min(tw * 0.5, 620), bh = bw * 190 / 520, banda = plate ? Math.round(bh + 44) : 0;
+      const cv = document.createElement("canvas"); cv.width = tw; cv.height = Math.round(th) + banda;
+      const cx = cv.getContext("2d");
+      if(plate){ cx.fillStyle = "#1e2326"; cx.fillRect(0, 0, tw, banda); dibujarPlacaSobreFoto(cx, tw / 2, banda / 2, bw, plate, circulacion, true); }
+      cx.drawImage(img, 0, banda, tw, th);
       return new Promise((resolve, reject) => cv.toBlob(blob => blob ? resolve(blob) : reject(new Error("toBlob vacío (sin memoria)")), "image/jpeg", 0.85));
     }
     const [img1, img2] = await Promise.all([loadImageFromFile(file1), loadImageFromFile(file2)]);
@@ -10072,13 +10163,15 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const gap = 6;
     const canvas = document.createElement("canvas");
     canvas.width = targetWidth;
-    canvas.height = Math.round(h1 + h2 + gap);
+    const bw = Math.min(targetWidth * 0.5, 620), bh = bw * 190 / 520, banda = plate ? Math.round(bh + 44) : 0;
+    canvas.height = Math.round(h1 + h2 + gap) + banda;
     const ctx = canvas.getContext("2d");
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img1, 0, 0, targetWidth, h1);
-    ctx.drawImage(img2, 0, h1 + gap, targetWidth, h2);
-    if(plate) dibujarPlacaSobreFoto(ctx, targetWidth / 2, h1 + gap / 2, targetWidth * 0.6, plate, circulacion);
+    // La placa va en una franja propia ARRIBA de las fotos: así nunca tapa el vehículo.
+    if(plate){ ctx.fillStyle = "#1e2326"; ctx.fillRect(0, 0, canvas.width, banda); dibujarPlacaSobreFoto(ctx, targetWidth / 2, banda / 2, bw, plate, circulacion, true); }
+    ctx.drawImage(img1, 0, banda, targetWidth, h1);
+    ctx.drawImage(img2, 0, banda + h1 + gap, targetWidth, h2);
     return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("toBlob vacío (sin memoria)")), "image/jpeg", 0.85));
   }
 
@@ -10547,6 +10640,71 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function normalizarOT(v){ return String(v == null ? "" : v).replace(/^\s*#\s*/, "").replace(/\s+/g, " ").trim().slice(0, 20); }
   // Al agregar/mover un vehículo a un espacio que ya tiene vehículos: se pregunta cuáles ya NO están ahí. Los marcados salen del espacio
   // (pasan a "Sin ubicación", no se borran) y queda registrado en el historial. Si todos siguen, se continúa sin cambios.
+  // Pantalla única "Revisar antes de guardar": junta en un solo modal el movimiento, las placas que ya no están
+  // (solo si el espacio está lleno) y la edición de datos (solo Avalúo). Devuelve null si cancela, o { ausentes:[placas], datos }.
+  async function pantallaRevision(o){
+    if(document.activeElement && typeof document.activeElement.blur === "function") document.activeElement.blur();
+    const k = normalizePlate(o.plate);
+    const co = o.campoObj;
+    let lista = [];
+    if(co && o.zoneKey !== SIN_UBICACION_KEY && o.zoneKey !== TALLER_KEY && co.capacidad !== 1){
+      lista = (co.plates || []).filter(p => p && normalizePlate(p.plate) !== k);
+      if(!(co.capacidad && lista.length >= co.capacidad)) lista = [];
+    }
+    const v = o.datos || null;
+    const fld = (id, label, val) => `<label style="display:block;margin-top:8px;font-weight:700;">${label}</label><input type="text" id="${id}" value="${escapeHtml(val || "")}" style="width:100%;padding:10px;font-size:1.05rem;border-radius:8px;border:1px solid #d7d8d3;box-sizing:border-box;">`;
+    const sel = (id, label, val, opts) => `<label style="display:block;margin-top:8px;font-weight:700;">${label}</label><select id="${id}" style="width:100%;padding:10px;font-size:1.05rem;border-radius:8px;border:1px solid #d7d8d3;box-sizing:border-box;">${opts.map(x => `<option value="${x[0]}"${x[0] === (val || "") ? " selected" : ""}>${x[1]}</option>`).join("")}</select>`;
+    let html = `<div class="bigPlate">${escapeHtml(o.plate)}</div>
+      <div class="bigMoveBox"><small>UBICACIÓN ACTUAL</small><b>${escapeHtml(o.fromLabel)} · ${escapeHtml(String(o.fromCampo))}</b></div>
+      <div class="bigArrow">⬇</div>
+      <div class="bigMoveBox to"><small>NUEVA UBICACIÓN</small><b>${escapeHtml(o.toLabel)} · ${escapeHtml(String(o.toCampo))}</b></div>`;
+    if(o.aviso) html += `<div class="bigHint">${escapeHtml(o.aviso)}</div>`;
+    if(lista.length){
+      html += `<div id="revAus" style="margin-top:12px;padding:8px 10px;border:1px solid #e0c36a;border-radius:10px;background:#fff8e1;">
+        <p style="font-size:1rem;margin:2px 0 4px;"><b>Este espacio está lleno (${lista.length}/${co.capacidad}).</b> Marcá las placas que <b>ya no están</b> (opcional; si siguen todas, se agrega igual):</p>` +
+        lista.map((p, i) => `<label class="ausRow" style="display:flex;gap:10px;align-items:center;padding:6px 4px;font-size:1.1rem;"><input type="checkbox" class="ausChk" data-i="${i}" style="width:22px;height:22px;"><b>${escapeHtml(p.plate)}</b>${p.modelo ? `<small style="color:var(--muted);">${escapeHtml(p.modelo)}</small>` : ""}</label>`).join("") +
+        `<p style="font-size:.82rem;color:var(--muted);margin:4px 0 0;">Las marcadas pasan a «Sin ubicación» (no se borran).</p></div>`;
+    }
+    if(v){
+      html += `<details id="revEd" style="margin-top:12px;"><summary style="font-weight:700;font-size:1.05rem;cursor:pointer;">✏️ Editar datos (opcional)</summary>` +
+        fld("edAsesor", "Asesor", v.aseguradora) + fld("edModelo", "Modelo", v.modelo) + fld("edColor", "Color", v.color) + fld("edOt", "# de OT", v.ot) +
+        sel("edCirc", "Circula", v.circulacion, [["", "Sin indicar"], ["puede", "Puede circular"], ["no", "Se recomienda que no circule"]]) +
+        sel("edLlave", "Llave", v.llave, [["", "Sin indicar"], ["tablero", "En tablero"], ["vehiculo", "En el vehículo"]]) + `</details>`;
+    }
+    const no = document.getElementById("dupModalCancel"); const no0 = no ? no.textContent : "";
+    let res = null;
+    try{
+      if(no) no.textContent = "Cancelar";
+      const ok = await confirmGrande("📋 Revisar antes de guardar", html, "Guardar");
+      if(!ok) return null;
+      const ausentes = [...document.querySelectorAll("#dupModalMsg .ausChk:checked")].map(c => lista[+c.dataset.i]).filter(Boolean);
+      let datos = v;
+      if(v){
+        const g = id => { const e = document.querySelector("#dupModalMsg #" + id); return e ? String(e.value || "").trim() : ""; };
+        datos = Object.assign({}, v, { aseguradora: g("edAsesor"), modelo: g("edModelo"), color: g("edColor"), ot: normalizarOT(g("edOt")), circulacion: g("edCirc"), llave: g("edLlave") });
+      }
+      res = { ausentes, datos };
+    } finally { if(no) no.textContent = no0; }
+    return res;
+  }
+  // Pasa a «Sin ubicación» las placas marcadas como ausentes de un campo (sin guardar: lo guarda quien llama).
+  function aplicarAusentes(zoneKey, campoObj, marcadas){
+    if(!marcadas || !marcadas.length) return [];
+    ensureSinUbicacionConsolidada();
+    const su = getOrCreateCampo(SIN_UBICACION_KEY, SIN_UBICACION_CAMPO);
+    const set = new Set(marcadas.map(x => normalizePlate(x.plate)));
+    const hechas = [];
+    for(let i = campoObj.plates.length - 1; i >= 0; i--){
+      const e = campoObj.plates[i];
+      if(e && set.has(normalizePlate(e.plate))){
+        campoObj.plates.splice(i, 1);
+        e.lastUpdated = new Date().toISOString();
+        su.plates.push(e);
+        hechas.push(e);
+      }
+    }
+    return hechas;
+  }
   async function preguntarAusentes(zoneKey, campoObj, plateNueva){
     if(!campoObj || zoneKey === SIN_UBICACION_KEY || zoneKey === TALLER_KEY) return;
     const k = normalizePlate(plateNueva);
@@ -10610,6 +10768,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const campo = campoLabel ? normalizeCampo(campoLabel)
       : (UNNUMBERED_ONLY_ZONES.has(zoneKey) ? nextLineLabel(zoneKey) : nextAutoCampo(zoneKey));
 
+    let ausentesPre = [], revisadoUnico = false;
     const dup = findPlate(plate);
     if(dup){
       if(dup.zoneKey === zoneKey && state.zones[zoneKey][dup.campoIdx].campo === campo){
@@ -10618,8 +10777,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       }
       const dupInfo = zoneInfo(dup.zoneKey);
       const dupCampo = state.zones[dup.zoneKey][dup.campoIdx].campo;
-      const choice = await askMoveOrCancel(plate, dupInfo.label, dupCampo, info.label, campo);
-      if(choice !== "move") return false;
+      const destPeek = (state.zones[zoneKey] || []).find(x => x.campo === campo);
+      const rev = await pantallaRevision({ plate, fromLabel: dupInfo.label, fromCampo: dupCampo, toLabel: info.label, toCampo: campo, zoneKey, campoObj: destPeek,
+        aviso: "Esta placa ya estaba registrada. Si no se movió y fue un error al escribirla, tocá Cancelar.",
+        datos: isAvaluoUser() ? { plate, aseguradora: aseguradora || (dup.platesArray[dup.plateIdx].aseguradora || ""), modelo: modelo || (dup.platesArray[dup.plateIdx].modelo || ""), color: color || (dup.platesArray[dup.plateIdx].color || ""), ot: ot || (dup.platesArray[dup.plateIdx].ot || ""), circulacion: circulacion || (dup.platesArray[dup.plateIdx].circulacion || ""), llave: llave || (dup.platesArray[dup.plateIdx].llave || "") } : null });
+      if(!rev) return false;
+      ausentesPre = rev.ausentes || []; revisadoUnico = true;
       // Es un MOVER, no un vehículo nuevo: si no se escribió aseguradora/modelo
       // en este formulario, se conservan los que ya tenía en su ubicación
       // anterior, en vez de perderlos por dejar esos campos vacíos.
@@ -10630,10 +10793,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if(!ot) ot = dupEntry.ot || "";
       if(!circulacion) circulacion = dupEntry.circulacion || "";
       if(!llave) llave = dupEntry.llave || "";
-      if(isAvaluoUser()){
-        const ed = await preguntarEditarAntesDeGuardar({ plate, aseguradora, modelo, color, ot, circulacion, llave });
-        ({ aseguradora, modelo, color, ot, circulacion, llave } = ed);
-      }
+      if(rev.datos){ ({ aseguradora, modelo, color, ot, circulacion, llave } = rev.datos); }
       removePlateAt(dup.zoneKey, dup.campoIdx, dup.plateIdx);
     }
 
@@ -10659,7 +10819,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if(referencia === null) return false;
     }
     const campoObj = getOrCreateCampo(zoneKey, campo);
-    if(campoObj.capacidad !== 1) await preguntarAusentes(zoneKey, campoObj, plate);
+    if(revisadoUnico){
+      const hechas = aplicarAusentes(zoneKey, campoObj, ausentesPre);
+      for(const x of hechas){ try{ await logUpdate(x.plate, zoneKey, campoObj.campo, SIN_UBICACION_KEY, SIN_UBICACION_CAMPO, "ausente"); }catch(er){} }
+      if(hechas.length) showToast(`📤 ${hechas.map(x => x.plate).join(", ")} pasó a Sin ubicación (ya no estaba en el espacio)`, 4500);
+    } else if(campoObj.capacidad !== 1) await preguntarAusentes(zoneKey, campoObj, plate);
     // Campos pensados para un solo vehículo (capacidad = 1): si ya tiene
     // uno y llega un vehículo DISTINTO, el que estaba se manda a "Sin
     // ubicación" en vez de quedar los dos amontonados ahí — es un campo
