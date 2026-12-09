@@ -3523,6 +3523,33 @@ html[data-theme="dark"] mark.searchHighlight{ background:#854d0e; color:#fff; }
   .updToolsRow > button{ flex:1 1 auto !important; min-height:38px; }
   .vCard .orderBadge{ background:none !important; border:none !important; padding:0 !important; border-radius:0 !important; width:auto; }
   #updSpaceInfo .spacePlateRow .spacePlateInfoWrap{ overflow:hidden; }
+
+/* ===== FASE 3: sobriedad — jerarquía tipográfica, radios, sombras y mensajes ===== */
+:root{ --r-sm:6px; --r-md:8px; --r-lg:10px; --shadow-2:0 4px 14px rgba(15,23,42,.10); }
+.fxOp .fxArt, .fxWelcome .fxArt{ display:none !important; }
+.fxOp{ border-radius:8px !important; padding:10px 14px !important; box-shadow:var(--shadow-2) !important; }
+.fxOp .fxMsg{ font-size:.9rem !important; font-weight:500 !important; }
+.busHeroTitle{ font-size:1.05rem !important; font-weight:600 !important; letter-spacing:-.01em; }
+.busHeroSub{ font-size:.88rem !important; margin-bottom:10px !important; }
+.busScanBtn{ border-radius:8px !important; padding:11px 14px !important; font-size:.95rem !important; font-weight:600 !important; background:var(--brand) !important; }
+.busRecentTitle{ font-size:.78rem !important; font-weight:600 !important; letter-spacing:0 !important; }
+.busRecent button{ border-radius:8px !important; padding:7px 12px !important; font-size:.9rem !important; font-weight:600 !important; letter-spacing:.03em !important; }
+.busListBtn{ border-radius:8px !important; padding:10px !important; font-size:.9rem !important; font-weight:600 !important; border-style:solid !important; }
+body.busFocus #globalSearch{ font-size:1.05rem !important; font-weight:600 !important; letter-spacing:.03em !important; padding:12px 14px !important; border-width:1px !important; box-shadow:none !important; }
+body.busFocus #globalSearch::placeholder{ font-weight:400 !important; }
+body.busFocus .searchItem{ font-size:1rem !important; padding:11px 14px !important; }
+body.busFocus .searchItem .plate{ font-weight:700 !important; letter-spacing:.04em !important; }
+.modalCard{ border-radius:10px !important; }
+.dashCard, .roleLogoBtn, .authCard{ border-radius:10px !important; }
+.primaryBtn, .modalCard .primaryBtn, .secondaryBtn, .modalCard .secondaryBtn, .authBtn, #globalSearch{ border-radius:7px !important; }
+.authTitle{ font-weight:700 !important; font-size:1.15rem !important; }
+.roleLogoLabel{ font-weight:600 !important; }
+.authGate{ background:#0f172a !important; }
+.authBrand .mark{ background:var(--brand) !important; box-shadow:none !important; }
+.authCard{ box-shadow:0 8px 24px rgba(2,6,23,.35) !important; }
+h2, .etTitle{ font-weight:600 !important; font-size:1.15rem !important; }
+.bigPlate{ font-weight:800; }
+.dashCard .dashCardValue{ font-weight:600 !important; }
 </style>
 </head>
 <body>
@@ -3662,7 +3689,7 @@ html[data-theme="dark"] mark.searchHighlight{ background:#854d0e; color:#fff; }
   <div class="identityRow" id="identityRow"></div>
   <div class="guestBanner" id="guestBanner" style="display:none;"></div>
   <div class="searchWrap" id="searchWrap">
-    <input id="globalSearch" type="text" placeholder="Buscar placa en todas las zonas…" autocomplete="off">
+    <input id="globalSearch" type="text" placeholder="Buscar placa…" autocomplete="off">
     <button type="button" id="qrSearchBtn" class="qrSearchBtn" data-qr-search="1" title="Escanear QR de un vehículo" style="display:none;">🔳</button>
     <div id="searchResults"></div>
   </div>
@@ -9189,11 +9216,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if(!h) return;
     const rec = busRecientes().filter(pl => findPlate(pl));
     h.innerHTML = `
-      <div class="busHeroTitle">🔎 ¿Dónde está el vehículo?</div>
-      <div class="busHeroSub">Escribí la placa o escaneá el QR para ver su ubicación.</div>
-      <button type="button" class="busScanBtn" data-qr-search="1">🔳 Escanear QR del vehículo</button>
-      ${rec.length ? `<div class="busRecentTitle">BUSCADAS RECIENTEMENTE</div><div class="busRecent">${rec.map(pl=>`<button type="button" data-bus-plate="${escapeAttrLike(pl)}">${escapeHtml(pl)}</button>`).join("")}</div>` : ""}
-      <button type="button" class="busListBtn" id="busListBtn">${busVerListado ? "⬆️ Ocultar listado completo" : "📋 Ver listado completo y dashboard"}</button>`;
+      <div class="busHeroTitle">Buscar vehículo</div>
+      <div class="busHeroSub">Ingresá la placa o escaneá el QR.</div>
+      <button type="button" class="busScanBtn" data-qr-search="1">🔳 Escanear QR</button>
+      ${rec.length ? `<div class="busRecentTitle">Recientes</div><div class="busRecent">${rec.map(pl=>`<button type="button" data-bus-plate="${escapeAttrLike(pl)}">${escapeHtml(pl)}</button>`).join("")}</div>` : ""}
+      <button type="button" class="busListBtn" id="busListBtn">${busVerListado ? "⬆️ Ocultar listado" : "📋 Ver listado y resumen"}</button>`;
     h.querySelectorAll("[data-bus-plate]").forEach(b=> b.addEventListener("click", ()=> qrBuscarPlaca(b.getAttribute("data-bus-plate"))));
     document.getElementById("busListBtn").addEventListener("click", ()=>{ busVerListado = !busVerListado; avaSetVista(avaVista); });
   }
@@ -14906,7 +14933,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     try{ if(canExport()) cargarMovimientos(); }catch(e){}
     document.getElementById("authGate").style.display = "none";
     document.getElementById("appRoot").style.display = "block";
-    try{ if(window.Fx && currentUser){ window.Fx.setUser(currentUser.username); setTimeout(()=>{ try{ window.Fx.bienvenida(); }catch(e){} }, 700); } }catch(e){}
+    try{ if(window.Fx && currentUser){ window.Fx.setUser(currentUser.username, currentUser.role === "admin"); setTimeout(()=>{ try{ window.Fx.bienvenida(); }catch(e){} }, 700); } }catch(e){}
     try{ setTimeout(()=>{ try{ latidoDispositivo(); iniciarEscuchaTiempoReal(); }catch(e){} }, 1500); }catch(e){}
     try{
       applyRoleUI();
@@ -18407,7 +18434,7 @@ if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
 (function(){
   "use strict";
   var COLORS = ["#2563eb","#ef4444","#f59e0b","#10b981","#8b5cf6","#0ea5e9","#64748b","#ea580c"];
-  var SESSION_USER = "";
+  var SESSION_USER = "", ES_ADMIN = false;
 
   /* ---------- piezas vectoriales ---------- */
   function wheel(cx, r){ r = r||7; return '<g transform="translate('+cx+' '+(-r)+')"><g class="fxw"><circle r="'+r+'" fill="#1f2937"/><circle r="'+(r*.45)+'" fill="#cbd5e1"/><path d="M'+(-r*.8)+' 0H'+(r*.8)+'M0 '+(-r*.8)+'V'+(r*.8)+'" stroke="#64748b" stroke-width="1.2"/></g></g>'; }
@@ -18570,7 +18597,7 @@ if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
   function sync(forzar){
     var el=ensureBar(); if(!el) return;
     var app=document.getElementById("appRoot");
-    if(!app || app.style.display==="none" || !SESSION_USER){ el.style.display="none"; return; }
+    if(!app || app.style.display==="none" || !SESSION_USER || !ES_ADMIN){ el.style.display="none"; return; }
     var p=prefs(), mod=moduloActual(), hoy=escenaDelDia();
     var sig=[SESSION_USER,mod,p.on,p.estilo,keyFecha(),reducido()].join("|");
     if(sig===lastSig && !forzar) return; lastSig=sig;
@@ -18593,11 +18620,11 @@ if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
 
   /* ---------- overlays de operación ---------- */
   var MSGS = {
-    registro:["¡Una placa más bajo control!","¡Vehículo registrado!","¡Bienvenido al inventario!","¡Registro completado!"],
-    movimiento:["¡Movimiento completado!","¡Excelente maniobra!","¡Todo en su lugar!","¡Vehículo reubicado!"],
-    etapa:["¡Etapa actualizada!","¡Un paso más hacia la entrega!","¡Avanzando en la línea!"],
-    entrega:["¡Entrega completada!","¡Cliente atendido, vehículo en camino!","¡Misión cumplida!"],
-    busqueda:["¡Vehículo localizado!","¡Placa encontrada!"]
+    registro:["Vehículo registrado"],
+    movimiento:["Movimiento registrado"],
+    etapa:["Etapa actualizada"],
+    entrega:["Entrega registrada"],
+    busqueda:["Vehículo localizado"]
   };
   var ESCENA_OP = {registro:"op-registro", movimiento:"op-mover", etapa:"op-etapa", entrega:"op-entrega", busqueda:"op-buscar"};
   var PRIO = {entrega:5, registro:4, movimiento:3, etapa:2, busqueda:1};
@@ -18640,6 +18667,7 @@ if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
   var BIENVENIDA=["¡Arrancamos motores!","¡Listos para mover vehículos!","¡Operación en marcha!","¡Bienvenido al centro de control!","Hoy es un buen día para mantener todo en orden.","¡Buen día! Hoy tenemos un nuevo recorrido."];
   function bienvenida(){
     try{
+      return; // sin mensaje de bienvenida: no aporta información
       var p=prefs(); if(!p.on || !SESSION_USER) return;
       var k="fx_w_"+SESSION_USER.toLowerCase()+"_"+keyFecha();
       try{ if(sessionStorage.getItem(k)) return; sessionStorage.setItem(k,"1"); }catch(e){}
@@ -18654,7 +18682,7 @@ if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
       setTimeout(quitar, 4200);
     }catch(e){}
   }
-  function cerrarSesion(){ try{ Object.keys(sessionStorage).filter(function(k){return k.indexOf("fx_w_")===0;}).forEach(function(k){ sessionStorage.removeItem(k); }); }catch(e){} SESSION_USER=""; lastSig=""; sync(); }
+  function cerrarSesion(){ ES_ADMIN=false; try{ Object.keys(sessionStorage).filter(function(k){return k.indexOf("fx_w_")===0;}).forEach(function(k){ sessionStorage.removeItem(k); }); }catch(e){} SESSION_USER=""; lastSig=""; sync(); }
 
   /* ---------- arte para el estado del campo ---------- */
   function arteCampo(estado){
@@ -18689,7 +18717,7 @@ if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
   }
 
   /* ---------- arranque ---------- */
-  function setUser(u){ SESSION_USER=u||""; lastSig=""; sync(); }
+  function setUser(u, admin){ SESSION_USER=u||""; ES_ADMIN=!!admin; lastSig=""; sync(); }
   function iniciar(){
     ensureBar();
     var obs=function(id){ var n=document.getElementById(id); if(n){ try{ new MutationObserver(function(){ clearTimeout(iniciar._t); iniciar._t=setTimeout(sync,60); }).observe(n,{subtree:true,childList:true,attributes:true,attributeFilter:["class","style"]}); }catch(e){} } };
