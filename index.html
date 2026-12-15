@@ -3673,6 +3673,7 @@ h2, .etTitle{ font-weight:600 !important; font-size:1.15rem !important; }
             <button id="unifyModelosBtn"><span class="amIc">🧹</span><span class="amTx">Unificar modelos</span></button>
             <button id="dedupePlatesBtn"><span class="amIc">🧹</span><span class="amTx">Quitar placas repetidas<small>Ya se hace solo; úsalo para revisar</small></span></button>
             <button id="cleanPlatesBtn"><span class="amIc">🧹</span><span class="amTx">Limpiar formato de placas</span></button>
+            <button id="ccCodigoBtn"><span class="amIc">🔑</span><span class="amTx">Código del Excel de CC<small>Cambiar el código de descarga</small></span></button>
             <button id="checkinItemsBtn"><span class="amIc">📋</span><span class="amTx">Ítems de check-in</span></button>
             <button id="testPhotoReportBtn"><span class="amIc">🧪</span><span class="amTx">Probar compartir fotos</span></button>
           </details>
@@ -3954,6 +3955,31 @@ h2, .etTitle{ font-weight:600 !important; font-size:1.15rem !important; }
   </div>
 </div>
 
+<div class="modalOverlay" id="ccExcelModal">
+  <div class="modalCard" style="max-width:560px;width:100%;max-height:94dvh;overflow-y:auto;">
+    <h3>📥 Excel de control de calidad</h3>
+    <div class="historyMeta">Revisiones con su fecha, hora y observaciones. El rango usa la fecha en que se hizo la revisión. Podés corregir esa fecha; la fecha de revisión (cuando se registró) no cambia.</div>
+    <div style="display:flex;gap:8px;margin:10px 0;flex-wrap:wrap;">
+      <label style="flex:1;min-width:130px;font-size:.85rem;">Desde<input type="date" id="ccXDesde" style="width:100%;box-sizing:border-box;padding:8px;border-radius:7px;border:1px solid #d7d8d3;"></label>
+      <label style="flex:1;min-width:130px;font-size:.85rem;">Hasta<input type="date" id="ccXHasta" style="width:100%;box-sizing:border-box;padding:8px;border-radius:7px;border:1px solid #d7d8d3;"></label>
+    </div>
+    <div style="display:flex;gap:8px;margin:0 0 10px;flex-wrap:wrap;">
+      <label style="flex:1;min-width:120px;font-size:.85rem;">Resultado<select id="ccXRes" style="width:100%;box-sizing:border-box;padding:8px;border-radius:7px;border:1px solid #d7d8d3;"><option value="">Todos</option><option value="problema">Con correcciones</option><option value="ok">Listo CC</option></select></label>
+      <label style="flex:1;min-width:120px;font-size:.85rem;">Asesor<select id="ccXAsesor" style="width:100%;box-sizing:border-box;padding:8px;border-radius:7px;border:1px solid #d7d8d3;"></select></label>
+      <label style="flex:1;min-width:120px;font-size:.85rem;">Revisó<select id="ccXPor" style="width:100%;box-sizing:border-box;padding:8px;border-radius:7px;border:1px solid #d7d8d3;"></select></label>
+    </div>
+    <div id="ccXCount" style="font-weight:600;margin:4px 0;"></div>
+    <div id="ccXList" style="max-height:38vh;overflow:auto;border:1px solid #e3e4df;border-radius:8px;"></div>
+    <label style="display:block;margin-top:12px;font-size:.85rem;">Código para descargar
+      <input type="password" id="ccXCodigo" autocomplete="off" style="width:100%;box-sizing:border-box;padding:10px;border-radius:7px;border:1px solid #d7d8d3;font-size:1rem;"></label>
+    <div id="ccXError" style="color:#c0392b;font-size:.85rem;min-height:1.1em;margin-top:4px;"></div>
+    <div class="modalActions" style="flex-direction:column;gap:8px;">
+      <button class="primaryBtn" id="ccXDescargar">Descargar Excel</button>
+      <button class="secondaryBtn" id="ccXCerrar">Cerrar</button>
+    </div>
+  </div>
+</div>
+
 <div class="modalOverlay" id="ccModal">
   <div class="modalCard">
     <h3>🛡️ Control de calidad</h3>
@@ -3965,6 +3991,8 @@ h2, .etTitle{ font-weight:600 !important; font-size:1.15rem !important; }
       <label class="ccLbl" for="ccSupervisor">👔 Supervisor que debe enterarse *</label>
       <input type="text" id="ccSupervisor" list="ccSupList" maxlength="60" placeholder="Nombre del supervisor" autocomplete="off">
       <datalist id="ccSupList"></datalist>
+      <label class="ccLbl" for="ccAsesorTel">📲 WhatsApp del asesor (opcional, se recuerda)</label>
+      <input type="tel" id="ccAsesorTel" maxlength="20" placeholder="Ej.: 8888 8888" autocomplete="off">
     </div>
     <div class="ccChoice">
       <button type="button" class="ccOpt" id="ccOkBtn">✅ Todo perfecto</button>
@@ -3974,9 +4002,12 @@ h2, .etTitle{ font-weight:600 !important; font-size:1.15rem !important; }
       <label class="ccLbl">🔧 Correcciones necesarias *</label>
       <div class="ccChips" id="ccChips"></div>
       <textarea id="ccNotes" maxlength="300" placeholder="Detalle de lo que hay que corregir (opcional si marcaste opciones)"></textarea>
+      <button type="button" class="secondaryBtn" id="ccVozBtn" style="display:none;margin-top:6px;">🎤 Dictar observación</button>
     </div>
     <label class="ccLbl" style="margin-top:10px;">📷 Foto (1, opcional)</label>
     <label class="ccPhotoSlot" id="ccPhotoSlot">📷 Tocá para tomar la foto<input type="file" accept="image/*" capture="environment" id="ccPhotoInput"></label>
+    <label class="ccLbl" for="ccEnvioModo" style="margin-top:10px;">📤 Compartir como</label>
+    <select id="ccEnvioModo" style="width:100%;box-sizing:border-box;padding:9px;border-radius:7px;border:1px solid #d7d8d3;font-size:1rem;"><option value="imagen">Imagen (tarjeta con el resultado)</option><option value="texto">Texto</option></select>
     <div class="modalActions" style="flex-direction:column; gap:8px;">
       <button class="primaryBtn" id="ccShareBtn" disabled>Guardar y compartir</button>
       <button class="secondaryBtn" id="ccSaveBtn" disabled>Solo guardar</button>
@@ -4165,6 +4196,7 @@ h2, .etTitle{ font-weight:600 !important; font-size:1.15rem !important; }
       <button class="primaryBtn" id="photoReportShareBtn" disabled>Compartir</button>
       <button class="secondaryBtn" id="photoReportCloseBtn">Cerrar</button>
       <button class="secondaryBtn tarjetaBtn" id="photoReportTarjetaBtn" type="button">🖼️ Tarjeta</button>
+      <button class="secondaryBtn" id="photoReportEntregarBtn" type="button" style="display:none;">🏁 Entregar a cliente</button>
     </div>
     <p class="reqFieldHint" id="photoReportShareHint" style="text-align:center; margin-top:6px;">Elegí al menos una foto para poder compartir</p>
     <p class="reqFieldHint" id="photoReportWhatsappHint" style="text-align:center; margin-top:4px;">"Compartir" abre el menú del celular — ahí elegís WhatsApp (u otra app) y las fotos van juntas</p>
@@ -5843,7 +5875,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       : qrModo === "ava"
       ? "Apuntá la cámara al QR o código de barras del vehículo para agregarlo o moverlo."
       : qrModo === "cc"
-      ? "Apuntá la cámara al QR o código de barras del vehículo para revisar su control de calidad."
+      ? (ccSerie.activo ? `Serie: ${ccSerie.hechos} revisado(s). Apuntá la cámara al siguiente vehículo. Tocá «Cancelar» para terminar.` : "Apuntá la cámara al QR o código de barras del vehículo para revisar su control de calidad.")
       : qrModo === "buscar"
       ? "Apuntá la cámara al QR o código de barras del vehículo para abrir su ficha."
       : "Apuntá la cámara al QR o código de barras del parabrisas. Cada lectura confirma que el vehículo sigue en su lugar.");
@@ -5854,6 +5886,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
   async function cerrarRecorridoQr(){
     if(qrModo === "buscar" || qrModo === "cc" || qrModo === "ava" || qrModo === "etapa"){
+      if(qrModo === "cc" && ccSerie.activo){ ccSerie.activo = false; showToast(`Serie terminada: ${ccSerie.hechos} revisado(s)`, 3500); }
       qrDetenerCamara();
       document.getElementById("qrScanModal").classList.remove("show", "qrModoBuscar");
       qrModo = "recorrido";
@@ -9027,7 +9060,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   // Al quedar "Listo CC", el vehículo pasa solo a los espacios de entrega (Atrás: campos 33, 34, 35 y 36).
   const CC_ENTREGA_CAMPOS = ["33", "34", "35", "36"];
   function ccElegirEntrega(){
-    const arr = state.zones["Atras"] || [];
+    const arr = (state && state.zones && state.zones["Atras"]) || [];
     const caps = PER_CAMPO_CAPACITY.AtrasEntregas || {};
     for(const label of CC_ENTREGA_CAMPOS){
       const c = arr.find(x => String(x.campo) === label);
@@ -9080,6 +9113,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     lbls[0].textContent = noReg ? "🧑‍💼 Asesor al que pertenece el vehículo *" : "🧑‍💼 Avisar al asesor (opcional)";
     lbls[1].textContent = noReg ? "👔 Supervisor que debe enterarse *" : "👔 Avisar al supervisor (opcional)";
     inAsesor.value = noReg ? "" : (e.aseguradora || ""); inSup.value = "";
+    const inTel = document.getElementById("ccAsesorTel");
+    const syncTel = ()=>{ if(inTel) inTel.value = ccTelDe(inAsesor.value) || inTel.value; };
+    if(inTel){ inTel.value = ccTelDe(inAsesor.value); }
+    { const vb = document.getElementById("ccVozBtn"); if(vb) vb.style.display = (window.SpeechRecognition || window.webkitSpeechRecognition) ? "" : "none"; }
     {
       const asesores = new Set();
       const visit = (arr)=> (arr || []).forEach(x=>{ if(x.aseguradora) asesores.add(String(x.aseguradora).trim()); });
@@ -9094,8 +9131,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if(noReg && qrDatosExtra && qrDatosExtra.plate === plateN && qrDatosExtra.asesor) inAsesor.value = qrDatosExtra.asesor;
     }
     notes.value = ""; input.value = "";
+    ccFechaSel = ""; ccRegistroSel = ""; ccFechaCambiada = false;
+    { const em = document.getElementById("ccEnvioModo"); if(em){ em.value = ccModoEnvio(); em.onchange = ()=>{ try{ localStorage.setItem("cc_envio_modo", em.value); }catch(err){} }; } }
     slot.classList.remove("hasPhoto"); slot.style.backgroundImage = "";
-    chips.innerHTML = CC_OPCIONES.map(o=>`<button type="button" data-o="${escapeAttrLike(o)}">${escapeHtml(o)}</button>`).join("");
+    chips.innerHTML = ccOpcionesOrdenadas().map(o=>`<button type="button" data-o="${escapeAttrLike(o)}">${escapeHtml(o)}</button>`).join("");
     function refrescar(){
       okBtn.className = "ccOpt" + (estado === "ok" ? " sel ok" : "");
       badBtn.className = "ccOpt" + (estado === "problema" ? " sel bad" : "");
@@ -9122,7 +9161,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       const ubic = noReg ? "" : `${zonaConSector(zl, campoObj.campo)} · Campo: ${campoObj.campo}${(esPasillo(campoObj.campo) && e.referencia) ? " · " + e.referencia : ""}`;
       const aDest = inAsesor.value.trim(), sDest = inSup.value.trim();
       const para = (aDest || sDest) ? [`📣 *Para:* ${[aDest ? "🧑‍💼 " + aDest + " (asesor)" : "", sDest ? "👔 " + sDest + " (supervisor)" : ""].filter(Boolean).join("  ·  ")}`] : [];
-      const fecha = new Date().toLocaleDateString("es-CR", { day:"numeric", month:"short", year:"numeric" });
+      const fecha = new Date(ccFechaElegida()).toLocaleDateString("es-CR", { day:"numeric", month:"short", year:"numeric" });
       const datos = [e.modelo ? `🚘 *Modelo:* ${e.modelo}` : "", e.color ? `🎨 *Color:* ${e.color}` : ""].filter(Boolean);
       if(estado === "ok"){
         return [`*${e.plate.toUpperCase()}*`, "", "✅ *Vehículo Listo CC*", ...(movidoAEntrega ? ["🚚 *Pasó a espacios de entrega*"] : []), ...para, ...datos, ...(ubic ? [`📍 *Zona:* ${ubic}`] : []), `📅 *Fecha:* ${fecha}`, `🛡️ *Revisó:* ${currentUser.username}`].join("\n");
@@ -9139,7 +9178,15 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           localStorage.setItem("cc_supervisores", JSON.stringify(lista.slice(-20)));
         }catch(err){}
       }
-      if(noReg) return true;
+      if(!noReg && !(await ccConfirmarRepetida(e, estado))) return false;
+      const frs = await ccPreguntarFecha(e.plate);
+      if(!frs) return false;
+      ccFechaSel = frs.iso; ccRegistroSel = new Date().toISOString(); ccFechaCambiada = !!frs.cambiada;
+      const fechaRev = frs.iso;
+      if(noReg){
+        await ccLogRegistrar(Object.assign({}, e, { aseguradora: inAsesor.value.trim() }), estado, estado === "problema" ? Array.from(marcadas) : [], estado === "problema" ? notes.value.trim() : "", "", "", fechaRev, { editada: frs.cambiada });
+        return true;
+      }
       const snap = snapshotZones();
       let mov = null;
       if(estado === "ok"){
@@ -9150,7 +9197,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           zl = zoneInfo("Atras").label;
         }
       }
-      e.cc = { estado, correcciones: estado === "problema" ? Array.from(marcadas) : [], nota: estado === "problema" ? notes.value.trim() : "", por: currentUser.username, fecha: new Date().toISOString() };
+      const prevCCg = e.cc || null;
+      try{ await ccLogPrevio(e, prevCCg, zoneInfo(found.zoneKey).label, state.zones[found.zoneKey][found.campoIdx].campo); }catch(err){}
+      e.cc = { estado, correcciones: estado === "problema" ? Array.from(marcadas) : [], nota: estado === "problema" ? notes.value.trim() : "", por: currentUser.username, fecha: fechaRev };
+      if(estado === "ok" && prevCCg && prevCCg.estado === "problema" && prevCCg.fecha){ e.cc.fechaProblema = prevCCg.fecha; e.cc.corregido = true; }
       const etapaAntesCC = e.etapa || "";
       aplicarEtapa(e, estado === "ok" ? "entrega" : "cc", currentUser.username);
       if(estado === "problema"){ e.cc.avisarAsesor = inAsesor.value.trim(); e.cc.avisarSupervisor = inSup.value.trim(); }
@@ -9163,6 +9213,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         return false;
       }
       if(mov && !mov.yaEstaba) await logUpdate(e.plate, mov.fromZone, mov.fromCampo, "Atras", mov.campo);
+      await ccLogRegistrar(e, estado, e.cc.correcciones, e.cc.nota, zl, campoObj ? campoObj.campo : "", fechaRev, { editada: frs.cambiada, reinspeccion: !!e.cc.fechaProblema, fechaProblema: e.cc.fechaProblema || "" });
+      if(estado === "problema") ccFreqSumar(Array.from(marcadas));
+      { const tl = document.getElementById("ccAsesorTel"); const an = inAsesor.value.trim() || e.aseguradora; if(tl && tl.value.trim() && an) ccTelGuardar(an, tl.value); }
       await logEtapa(e.plate, etapaAntesCC, e.etapa || "");
       if(estado === "ok" && !mov) ccAvisoSinEntrega = true;
       if(r === "offline") showToast("📴 Sin conexión: el reporte CC se guardó en este dispositivo y se sincroniza solo para todos cuando vuelva la señal.", 6000);
@@ -9183,7 +9236,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       chips.removeEventListener("click", onChip); input.removeEventListener("change", onFoto);
       notes.removeEventListener("input", refrescar);
       shareBtn.removeEventListener("click", onShare); saveBtn.removeEventListener("click", onSave);
-      cancelBtn.removeEventListener("click", cerrar);
+      cancelBtn.removeEventListener("click", cerrar); cancelBtn.removeEventListener("click", onCancelSerie);
       inAsesor.removeEventListener("input", refrescar); inSup.removeEventListener("input", refrescar);
     }
     async function onSave(){
@@ -9193,6 +9246,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         ? (movidoAEntrega ? `✅ Listo CC — pasó a Atrás · campo ${campoObj.campo} (entrega)` : (ccAvisoSinEntrega ? "✅ Listo CC guardado (espacios de entrega 33-36 llenos: se queda en su lugar)" : "✅ Vehículo Listo CC guardado"))
         : "🚨 Alerta CC guardada", 4500);
       renderAll();
+      ccSerieSiguiente();
     }
     async function onShare(){
       if(!(await guardar())) return;
@@ -9200,7 +9254,15 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       cerrar(); renderAll();
       if(estado === "ok" && ccAvisoSinEntrega) showToast("Listo CC guardado (espacios de entrega 33-36 llenos: se queda en su lugar)", 4500);
       try{
-        if(navigator.share){
+        const telA = ccTelDe(inAsesor.value.trim() || e.aseguradora);
+        const modoEnv = (document.getElementById("ccEnvioModo") || {}).value || "imagen";
+        if(modoEnv === "imagen"){
+          await ccCompartirTarjeta({ plate: e.plate, estado, correcciones: e.cc ? e.cc.correcciones : [], nota: e.cc ? e.cc.nota : "", fechaISO: ccFechaElegida(), registroISO: ccRegistroSel || ccFechaElegida(), cambiada: ccFechaCambiada,
+            modelo: e.modelo, color: e.color, asesor: inAsesor.value.trim() || e.aseguradora, ot: e.ot, zona: zl ? zonaConSector(zl, campoObj ? campoObj.campo : "") : "", campo: campoObj ? campoObj.campo : "", por: currentUser ? currentUser.username : "", foto },
+            `${e.plate} · ${estado === "ok" ? "Listo CC" : "Requiere correcciones"}`);
+        }
+        else if(telA && !foto){ await ccEnviarWA(t, telA, false); } // con el número del asesor se abre su chat directo
+        else if(navigator.share){
           const data = { text: t };
           if(foto && navigator.canShare && navigator.canShare({ files:[foto] })) data.files = [foto];
           await navigator.share(data);
@@ -9208,13 +9270,16 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           window.open("https://wa.me/?text=" + encodeURIComponent(t), "_blank");
         }
       }catch(err){ /* compartir cancelado: el reporte ya quedó guardado */ }
+      ccSerieSiguiente();
     }
     okBtn.addEventListener("click", onOk); badBtn.addEventListener("click", onBad);
     chips.addEventListener("click", onChip); input.addEventListener("change", onFoto);
     notes.addEventListener("input", refrescar);
+    function onCancelSerie(){ if(ccSerie.activo) setTimeout(() => { try{ abrirRecorridoQr("cc"); }catch(err){} }, 300); }
     shareBtn.addEventListener("click", onShare); saveBtn.addEventListener("click", onSave);
-    cancelBtn.addEventListener("click", cerrar);
+    cancelBtn.addEventListener("click", cerrar); cancelBtn.addEventListener("click", onCancelSerie);
     inAsesor.addEventListener("input", refrescar); inSup.addEventListener("input", refrescar);
+    inAsesor.addEventListener("change", ()=>{ const t = ccTelDe(inAsesor.value); if(inTel && t) inTel.value = t; });
     refrescar();
     modal.classList.add("show");
   }
@@ -9413,6 +9478,391 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     document.getElementById("ccTabBusqueda").classList.toggle("active", !esCC);
     if(esCC) ccRenderPanel();
   }
+  // ===== Bitácora de revisiones de Control de Calidad + Excel (solo usuario CC, con código) =====
+  // ===== Ayudas de control de calidad: revisión repetida, "volver a revisar" y listos sin entrega =====
+  function ccMismoDia(iso){ const d = new Date(iso), h = new Date(); return !isNaN(d) && d.toDateString() === h.toDateString(); }
+  function ccHoraTxt(iso){ return new Date(iso).toLocaleTimeString("es-CR", { hour: "2-digit", minute: "2-digit" }); }
+  // Si la placa ya tiene una revisión de hoy, pregunta antes de registrar otra. true = continuar.
+  async function ccConfirmarRepetida(e, estadoNuevo){
+    const c = e && e.cc;
+    if(!c || !c.fecha || !ccMismoDia(c.fecha)) return true;
+    if(c.estado === "problema" && estadoNuevo === "ok") return true; // segunda revisión normal: ya se pregunta aparte
+    const res = c.estado === "ok" ? "Listo CC" : "Con correcciones";
+    return await confirmUI(`${e.plate} ya tiene una revisión de hoy a las ${ccHoraTxt(c.fecha)} (${res}${c.por ? ", por " + c.por : ""}).\n¿Es una segunda revisión?`, "Sí, es otra revisión");
+  }
+  // Vehículo con correcciones pendientes que cambió de etapa después de reportarse: posible corrección hecha.
+  function ccPosibleCorregido(x){
+    try{
+      if(!x.cc || x.cc.estado !== "problema") return null;
+      const et = x.etapas || [];
+      let iCC = -1; for(let i = et.length - 1; i >= 0; i--){ if(et[i].e === "cc"){ iCC = i; break; } }
+      if(iCC < 0 || iCC >= et.length - 1) return null;
+      const sig = et[et.length - 1];
+      if(!sig || sig.e === "cc") return null;
+      const inf = etapaInfo(sig.e);
+      return { etapa: inf ? (inf.i + " " + inf.l) : sig.e, ts: sig.ts };
+    }catch(err){ return null; }
+  }
+  // Listos CC que no pudieron pasar a Atrás 33-36 por falta de espacio (o se quedaron donde estaban).
+  function ccListosSinEntrega(){
+    const out = [];
+    const zonas = (state && state.zones) || {};
+    Object.keys(zonas).forEach(zk => (zonas[zk] || []).forEach(c => {
+      const visit = arr => (arr || []).forEach(x => {
+        if(!x.cc || x.cc.estado !== "ok") return;
+        if(x.etapa !== "entrega") return;
+        if(zk === "Atras" && CC_ENTREGA_CAMPOS.includes(String(c.campo))) return;
+        if(zk === "SinUbicacion") return;
+        out.push({ x, zk, campo: c.campo });
+      });
+      visit(c.plates); (c.areas || []).forEach(a => { visit(a.plates); (a.filas || []).forEach(f => visit(f.plates)); });
+    }));
+    return out;
+  }
+  async function ccPasarAEntrega(plate){
+    if(!puedeCC()) return;
+    const found = findPlate(plate);
+    if(!found){ showToast("No se encontró la placa"); return; }
+    const e = found.platesArray[found.plateIdx];
+    if(!ccElegirEntrega()){ showToast("Los espacios de entrega 33-36 siguen llenos.", 4000, true); return; }
+    const snap = snapshotZones();
+    const mov = ccMoverAEntrega(found);
+    if(!mov || mov.yaEstaba){ return; }
+    invalidateResumenRowsCache();
+    const r = await saveState(true);
+    if(r === "conflict"){ state.zones = snap; invalidateResumenRowsCache(); showToast("⚠️ Alguien más guardó al mismo tiempo: NO se movió. Probá de nuevo.", 5000); return; }
+    await logUpdate(e.plate, mov.fromZone, mov.fromCampo, "Atras", mov.campo);
+    showToast(`✅ ${e.plate} pasó a Atrás · campo ${mov.campo}`, 4000);
+    ccRenderPanel(); renderAll();
+  }
+  // ===== Tarjeta (imagen) del resultado de la revisión de CC =====
+  function ccModoEnvio(){ try{ return localStorage.getItem("cc_envio_modo") === "texto" ? "texto" : "imagen"; }catch(e){ return "imagen"; } }
+  function ccLineasTexto(c, txt, maxW){
+    const out = []; let linea = "";
+    String(txt).split(/\s+/).filter(Boolean).forEach(w => { const t = linea ? linea + " " + w : w; if(c.measureText(t).width > maxW && linea){ out.push(linea); linea = w; } else linea = t; });
+    if(linea) out.push(linea);
+    return out;
+  }
+  // d: { plate, estado, correcciones[], nota, fechaISO, registroISO, cambiada, modelo, color, asesor, ot, zona, campo, por, foto(File|null) }
+  async function crearTarjetaCCPng(d){
+    const W = 900, pad = 48, ok = d.estado === "ok";
+    const col = ok ? "#1d8a68" : "#b3261e", colSuave = ok ? "#e7f6f0" : "#fdecea";
+    const medir = document.createElement("canvas").getContext("2d");
+    medir.font = "700 30px Arial, sans-serif";
+    const obs = ok ? (d.nota ? [d.nota] : []) : (d.correcciones || []).concat(d.nota ? [d.nota] : []);
+    const obsLineas = [];
+    obs.forEach(o => ccLineasTexto(medir, o, W - pad * 2 - 60).forEach((l, i) => obsLineas.push({ t: l, primera: i === 0 })));
+    let foto = null, fw = 0, fh = 0;
+    if(d.foto){
+      try{
+        const url = URL.createObjectURL(d.foto);
+        foto = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+        fw = W - pad * 2; fh = Math.min(520, Math.round(fw * foto.naturalHeight / foto.naturalWidth));
+        foto._url = url;
+      }catch(e){ foto = null; }
+    }
+    const fecha = new Date(d.fechaISO), reg = new Date(d.registroISO || d.fechaISO);
+    const fmt = x => x.toLocaleString("es-CR", { day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit" });
+    const filas = [];
+    if(d.modelo || d.color) filas.push(["Vehículo", [d.modelo, d.color].filter(Boolean).join(" · ")]);
+    if(d.asesor) filas.push(["Asesor", d.asesor]);
+    if(d.ot) filas.push(["# de OT", d.ot]);
+    if(d.zona) filas.push(["Ubicación", d.zona + (d.campo ? " · Campo " + d.campo : "")]);
+    filas.push([d.cambiada ? "Se hizo el" : "Fecha y hora", fmt(fecha)]);
+    if(d.cambiada) filas.push(["Registrada el", fmt(reg)]);
+    if(d.por) filas.push(["Revisó", d.por]);
+    const H = 250 + 190 + 40 + filas.length * 58 + (obsLineas.length ? 70 + obsLineas.length * 42 + 20 : 0) + (foto ? fh + 50 : 0) + 100;
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    const c = cv.getContext("2d");
+    c.fillStyle = "#ffffff"; c.fillRect(0, 0, W, H);
+    c.fillStyle = col; c.fillRect(0, 0, W, 130);
+    c.fillStyle = "#ffffff"; c.font = "800 44px Arial, sans-serif";
+    c.fillText(ok ? "Vehículo listo · Control de calidad" : "Requiere correcciones · Control de calidad", pad, 82);
+    // placa
+    const pw = 520, ph = 190, px = pad, py = 160;
+    rrect(c, px, py, pw, ph, 20); c.fillStyle = "#4fcfa8"; c.fill(); c.lineWidth = 7; c.strokeStyle = "#1d8a68"; c.stroke();
+    c.fillStyle = "#0f4a3a"; c.textAlign = "center"; c.font = "800 22px Arial, sans-serif"; c.fillText("C O S T A   R I C A", px + pw / 2, py + 40);
+    ajustarTexto(c, d.plate, pw - 60, z => `900 ${z}px "Arial Black", Arial, sans-serif`, 110, 36);
+    c.fillText(d.plate, px + pw / 2, py + 128);
+    c.font = "800 17px Arial, sans-serif"; c.fillText("C E N T R O A M E R I C A", px + pw / 2, py + 168);
+    c.textAlign = "left";
+    // sello de resultado
+    rrect(c, px + pw + 30, py + 40, W - pad - (px + pw + 30), 110, 18); c.fillStyle = colSuave; c.fill(); c.lineWidth = 4; c.strokeStyle = col; c.stroke();
+    c.fillStyle = col; c.textAlign = "center"; c.font = "800 34px Arial, sans-serif";
+    c.fillText(ok ? "LISTO" : "CORREGIR", px + pw + 30 + (W - pad - (px + pw + 30)) / 2, py + 108); c.textAlign = "left";
+    let y = 410;
+    filas.forEach(([k, v]) => {
+      c.fillStyle = "#6b7378"; c.font = "700 26px Arial, sans-serif"; c.fillText(k, pad, y);
+      c.fillStyle = "#1e2326"; ajustarTexto(c, String(v), W - pad * 2 - 230, z => `700 ${z}px Arial, sans-serif`, 30, 18); c.fillText(String(v), pad + 230, y);
+      c.strokeStyle = "#e6e9eb"; c.lineWidth = 2; c.beginPath(); c.moveTo(pad, y + 18); c.lineTo(W - pad, y + 18); c.stroke();
+      y += 58;
+    });
+    if(obsLineas.length){
+      y += 14;
+      c.fillStyle = "#6b7378"; c.font = "800 22px Arial, sans-serif"; c.fillText(ok ? "OBSERVACIONES" : "CORRECCIONES NECESARIAS", pad, y); y += 16;
+      const alto = obsLineas.length * 42 + 24;
+      rrect(c, pad, y, W - pad * 2, alto, 14); c.fillStyle = colSuave; c.fill();
+      c.fillStyle = "#1e2326"; c.font = "700 30px Arial, sans-serif";
+      let yy = y + 44;
+      obsLineas.forEach(l => { c.fillText((l.primera ? "•  " : "    ") + l.t, pad + 24, yy); yy += 42; });
+      y += alto + 20;
+    }
+    if(foto){
+      y += 10;
+      c.save(); rrect(c, pad, y, fw, fh, 14); c.clip(); c.drawImage(foto, pad, y, fw, fh); c.restore();
+      try{ URL.revokeObjectURL(foto._url); }catch(e){}
+      y += fh + 30;
+    }
+    c.fillStyle = "#1e2326"; c.fillRect(0, H - 80, W, 80);
+    c.fillStyle = "#ffffffd0"; c.font = "600 24px Arial, sans-serif";
+    c.fillText("Inventario de Parqueo  ·  Control de calidad", pad, H - 32);
+    return await new Promise((res, rej) => cv.toBlob(b => b ? res(b) : rej(new Error("toBlob")), "image/png"));
+  }
+  // Comparte la tarjeta (y la foto, si hay). Si el teléfono no permite compartir archivos, la descarga.
+  async function ccCompartirTarjeta(d, textoCorto){
+    const blob = await crearTarjetaCCPng(d);
+    const files = [new File([blob], `CC_${d.plate}.png`, { type: "image/png" })];
+    try{
+      if(navigator.canShare && navigator.canShare({ files })){ await navigator.share({ files, text: textoCorto || "" }); return; }
+    }catch(err){ if(err && err.name === "AbortError") return; }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `CC_${d.plate}.png`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    showToast("Imagen descargada: compartila desde tu galería", 4500);
+  }
+  // ===== Revisión en serie con el escáner =====
+  const ccSerie = { activo: false, hechos: 0 };
+  function ccSerieSiguiente(){
+    if(!ccSerie.activo) return;
+    ccSerie.hechos++;
+    setTimeout(() => { try{ abrirRecorridoQr("cc"); }catch(e){} }, 350);
+  }
+  // ---- Código del Excel de CC: lo define el admin (se guarda solo su huella, no el texto). Sin configurar, vale el código inicial. ----
+  const CC_CFG_KEY = "inventario_parqueo_cc_cfg_v1";
+  async function ccHash(txt){
+    try{
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("ccx|" + String(txt).trim().toUpperCase()));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+    }catch(e){ return ""; }
+  }
+  async function ccCodigoValido(codigo){
+    let cfg = null;
+    try{ const r = await conLimiteDeTiempo(window.storage.get(CC_CFG_KEY, true), 2500); if(r && r.value) cfg = JSON.parse(r.value); }catch(e){}
+    if(cfg && cfg.h){ const h = await ccHash(codigo); return !!h && h === cfg.h; }
+    return String(codigo || "").trim().toUpperCase() === CC_EXCEL_CODIGO;
+  }
+  async function ccAdminCambiarCodigo(){
+    const v = await promptUI("Nuevo código para descargar el Excel de Control de calidad.\nMínimo 4 caracteres. Dejalo vacío para volver al código inicial.", "");
+    if(v === null) return;
+    const t = String(v).trim();
+    try{
+      if(!t){ await window.storage.set(CC_CFG_KEY, JSON.stringify({ h: "", ts: Date.now(), por: currentUser.username }), true); showToast("Se restableció el código inicial"); return; }
+      if(t.length < 4){ showToast("El código debe tener al menos 4 caracteres", 4000, true); return; }
+      const h = await ccHash(t);
+      if(!h){ showToast("Este navegador no permite guardar el código de forma segura", 4000, true); return; }
+      await window.storage.set(CC_CFG_KEY, JSON.stringify({ h, ts: Date.now(), por: currentUser.username }), true);
+      showToast("✓ Código del Excel de CC actualizado");
+    }catch(e){ showToast("No se pudo guardar el código. Probá de nuevo.", 4000, true); }
+  }
+  document.getElementById("ccCodigoBtn").addEventListener("click", ccAdminCambiarCodigo);
+  // ---- Observaciones más usadas primero ----
+  function ccFreq(){ try{ return JSON.parse(localStorage.getItem("cc_freq") || "{}") || {}; }catch(e){ return {}; } }
+  function ccFreqSumar(lista){ try{ const f = ccFreq(); (lista || []).forEach(o => { f[o] = (f[o] || 0) + 1; }); localStorage.setItem("cc_freq", JSON.stringify(f)); }catch(e){} }
+  function ccOpcionesOrdenadas(){ const f = ccFreq(); return CC_OPCIONES.map((o, i) => ({ o, i })).sort((a, b) => ((f[b.o] || 0) - (f[a.o] || 0)) || (a.i - b.i)).map(x => x.o); }
+  // Dictado por voz (si el navegador lo permite)
+  document.addEventListener("click", ev => {
+    const b = ev.target.closest && ev.target.closest("#ccVozBtn"); if(!b) return;
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if(!SR) return;
+    try{
+      const r = new SR(); r.lang = "es-CR"; r.interimResults = false; r.maxAlternatives = 1;
+      b.disabled = true; b.textContent = "🎤 Escuchando…";
+      r.onresult = e2 => { const t = e2.results[0][0].transcript; const n = document.getElementById("ccNotes"); n.value = (n.value ? n.value.trim() + " " : "") + t; n.dispatchEvent(new Event("input", { bubbles: true })); };
+      r.onend = r.onerror = ()=>{ b.disabled = false; b.textContent = "🎤 Dictar observación"; };
+      r.start();
+    }catch(e){ b.disabled = false; b.textContent = "🎤 Dictar observación"; }
+  });
+  // ---- Aviso al asesor por WhatsApp (con su número guardado, abre el chat directo) ----
+  function ccTelDe(asesor){ try{ return (JSON.parse(localStorage.getItem("cc_tel_asesor") || "{}") || {})[String(asesor || "").trim().toLowerCase()] || ""; }catch(e){ return ""; } }
+  function ccTelGuardar(asesor, tel){ try{ const m = JSON.parse(localStorage.getItem("cc_tel_asesor") || "{}") || {}; const k = String(asesor || "").trim().toLowerCase(); if(!k) return; const d = String(tel || "").replace(/\D/g, ""); if(d) m[k] = d; localStorage.setItem("cc_tel_asesor", JSON.stringify(m)); }catch(e){} }
+  async function ccEnviarWA(texto, tel, forzarMenu){
+    const d = String(tel || "").replace(/\D/g, "");
+    try{
+      if(d && !forzarMenu){ window.open("https://wa.me/" + (d.length === 8 ? "506" + d : d) + "?text=" + encodeURIComponent(texto), "_blank"); return; }
+      if(navigator.share) await navigator.share({ text: texto });
+      else window.open("https://wa.me/?text=" + encodeURIComponent(texto), "_blank");
+    }catch(err){ /* compartir cancelado */ }
+  }
+  function ccTextoListo(e, zona, campo, fechaISO){
+    const f = new Date(fechaISO).toLocaleDateString("es-CR", { day:"numeric", month:"short", year:"numeric" });
+    return [`*${e.plate.toUpperCase()}*`, "", "✅ *Vehículo Listo CC*", ...(e.aseguradora ? [`🧑‍💼 *Asesor:* ${e.aseguradora}`] : []), ...(e.modelo ? [`🚘 *Modelo:* ${e.modelo}`] : []), ...(e.color ? [`🎨 *Color:* ${e.color}`] : []), ...(zona ? [`📍 *Zona:* ${zona}${campo ? " · Campo: " + campo : ""}`] : []), `📅 *Fecha:* ${f}`, `🛡️ *Revisó:* ${currentUser ? currentUser.username : ""}`].join("\n");
+  }
+  // Después de dejar un vehículo en Listo CC: ofrece avisar al asesor (un toque).
+  async function ccOfrecerAvisoListo(e, zona, campo, fechaISO){
+    const asesor = String((e.cc && e.cc.avisarAsesor) || e.aseguradora || "").trim();
+    if(!asesor) return;
+    const tel = ccTelDe(asesor);
+    const si = await confirmGrande("📲 ¿Avisar que está listo?", `<div class="bigPlate">${escapeHtml(e.plate)}</div><p style="font-size:1.05rem;margin:8px 0;">Se prepara el mensaje para <b>${escapeHtml(asesor)}</b>${tel ? " y se abre su WhatsApp." : "."}</p>`, "Sí, avisar");
+    if(!si) return;
+    if(ccModoEnvio() === "imagen"){
+      await ccCompartirTarjeta({ plate: e.plate, estado: "ok", correcciones: [], nota: "", fechaISO, modelo: e.modelo, color: e.color, asesor: e.aseguradora, ot: e.ot, zona, campo, por: currentUser ? currentUser.username : "" }, `${e.plate} · Listo CC`);
+    } else await ccEnviarWA(ccTextoListo(e, zona, campo, fechaISO), tel, false);
+  }
+  async function ccAvisarTodosAsesor(asesor){
+    const lista = [];
+    Object.keys(state.zones || {}).forEach(zk => (state.zones[zk] || []).forEach(c => {
+      const visit = arr => (arr || []).forEach(x => { if(x && x.cc && x.cc.estado === "problema" && String(x.cc.avisarAsesor || x.aseguradora || "").trim() === asesor) lista.push({ x, zk, campo: c.campo }); });
+      visit(c.plates); (c.areas || []).forEach(a => { visit(a.plates); (a.filas || []).forEach(f => visit(f.plates)); });
+    }));
+    if(!lista.length){ showToast("Ese asesor no tiene pendientes"); return; }
+    lista.sort((a, b) => new Date(a.x.cc.fecha) - new Date(b.x.cc.fecha));
+    const partes = lista.map(({ x, zk, campo }) => { const corr = (x.cc.correcciones || []).concat(x.cc.nota ? [x.cc.nota] : []).map(t => `   • ${t}`).join("\n"); return `*${x.plate.toUpperCase()}*${x.modelo ? " — " + x.modelo : ""}\n📍 ${zonaConSector(zoneInfo(zk).label, campo)} · Campo ${campo}\n${corr}`; });
+    const t = [`🚨 *CC — correcciones pendientes (${lista.length})*`, `🧑‍💼 *Asesor:* ${asesor}`, "", partes.join("\n\n")].join("\n");
+    await ccEnviarWA(t, ccTelDe(asesor), false);
+  }
+  const CC_PEND_DIAS = 2; // desde cuántos días sin resolver se marca como urgente
+  let ccFiltroAsesor = "";
+  const CC_LOG_KEY = "inventario_parqueo_cc_v1";
+  const CC_EXCEL_CODIGO = "EX2026";
+  let ccLogCache = [];
+  function ccInputLocal(iso){
+    const d = iso ? new Date(iso) : new Date(); if(isNaN(d)) return "";
+    const z = n => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`;
+  }
+  // Fecha de la revisión confirmada al guardar (si no se confirmó, es ahora).
+  let ccFechaSel = "", ccRegistroSel = "", ccFechaCambiada = false;
+  function ccFechaElegida(){ return ccFechaSel || new Date().toISOString(); }
+  // Al guardar: se pregunta si la fecha y hora de ahora son correctas o se quiere cambiar (la revisión pudo hacerse antes).
+  // Devuelve { iso, cambiada } o null si se cancela.
+  async function ccPreguntarFecha(label){
+    const ahora = new Date();
+    const fmt = d => d.toLocaleString("es-CR", { day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit" });
+    const no = document.getElementById("dupModalCancel"); const no0 = no ? no.textContent : "";
+    const dm = document.getElementById("dupModal"), z0 = dm.style.zIndex; dm.style.zIndex = "80";
+    try{
+      if(no) no.textContent = "Cambiar fecha";
+      const ok = await confirmGrande("🕒 Fecha de la revisión",
+        (label ? `<div class="bigPlate">${escapeHtml(label)}</div>` : "") + `<p style="font-size:1.05rem;margin:8px 0;">La revisión se registra con esta fecha y hora:</p><p style="font-size:1.25rem;font-weight:700;margin:8px 0;">${escapeHtml(fmt(ahora))}</p><p style="margin:8px 0;">¿Es correcta?</p>`, "Sí, está correcta");
+      if(ok) return { iso: ahora.toISOString(), cambiada: false };
+      if(no) no.textContent = "Volver";
+      const html = `<p style="font-size:1.05rem;margin:8px 0;">¿Cuándo se hizo la revisión?</p><input type="datetime-local" id="ccFechaNueva" value="${ccInputLocal()}" max="${ccInputLocal()}" style="width:100%;box-sizing:border-box;padding:10px;font-size:1.05rem;border-radius:8px;border:1px solid #d7d8d3;">`;
+      while(true){
+        const ok2 = await confirmGrande("🕒 Cambiar fecha de la revisión", html, "Guardar revisión");
+        if(!ok2) return null;
+        const el = document.getElementById("ccFechaNueva");
+        const d = el && el.value ? new Date(el.value) : null;
+        if(d && !isNaN(d)) return { iso: new Date(Math.min(d.getTime(), Date.now())).toISOString(), cambiada: true };
+      }
+    } finally { if(no) no.textContent = no0; dm.style.zIndex = z0; }
+  }
+  async function ccLogRegistrar(e, estado, correcciones, nota, zona, campo, fechaISO, extra){
+    try{
+      if(typeof modoPrueba !== "undefined" && modoPrueba) return;
+      const rec = Object.assign({
+        id: normalizePlate(e.plate) + "|" + fechaISO, placa: e.plate, fecha: fechaISO, origenFecha: fechaISO, registro: new Date().toISOString(),
+        estado, correcciones: correcciones || [], nota: nota || "", por: currentUser ? currentUser.username : "",
+        modelo: e.modelo || "", color: e.color || "", asesor: e.aseguradora || "", ot: e.ot || "", zona: zona || "", campo: campo == null ? "" : String(campo), editada: false, ts: Date.now()
+      }, extra || {});
+      await modificarListaCompartida(CC_LOG_KEY, 8000, list => { if(!list.some(x => x.id === rec.id)) list.push(rec); });
+    }catch(err){ /* la bitácora nunca debe romper la revisión */ }
+  }
+  // Antes de reemplazar la revisión anterior de un vehículo, se asegura que quede en la bitácora (si todavía no estaba).
+  async function ccLogPrevio(e, prev, zona, campo){
+    if(!prev || !prev.fecha || !(prev.estado === "ok" || prev.estado === "problema")) return;
+    await ccLogRegistrar(e, prev.estado, prev.correcciones || [], prev.nota || "", zona, campo, prev.fecha, { registro: prev.fecha, por: prev.por || "", editada: false });
+  }
+  // Pasa a la bitácora las revisiones que hoy solo viven dentro de cada vehículo (una sola vez por revisión).
+  async function ccLogImportar(){
+    const nuevos = [];
+    const vistos = new Set(ccLogCache.map(x => x.id));
+    Object.keys(state.zones || {}).forEach(zk => (state.zones[zk] || []).forEach(c => {
+      const visit = arr => (arr || []).forEach(x => {
+        if(!x || !x.cc || !x.cc.fecha || !(x.cc.estado === "ok" || x.cc.estado === "problema")) return;
+        const id = normalizePlate(x.plate) + "|" + x.cc.fecha;
+        if(vistos.has(id)) return; vistos.add(id);
+        nuevos.push({ id, placa: x.plate, fecha: x.cc.fecha, origenFecha: x.cc.fecha, registro: x.cc.fecha, estado: x.cc.estado, correcciones: x.cc.correcciones || [], nota: x.cc.nota || "", por: x.cc.por || "",
+          modelo: x.modelo || "", color: x.color || "", asesor: x.aseguradora || "", ot: x.ot || "", zona: zoneInfo(zk).label, campo: String(c.campo), editada: false, ts: Date.now() });
+      });
+      visit(c.plates); (c.areas || []).forEach(a => { visit(a.plates); (a.filas || []).forEach(f => visit(f.plates)); });
+    }));
+    if(!nuevos.length) return;
+    await modificarListaCompartida(CC_LOG_KEY, 8000, list => { const ids = new Set(list.map(x => x.id)); nuevos.forEach(r => { if(!ids.has(r.id)) list.push(r); }); });
+    ccLogCache = ccLogCache.concat(nuevos);
+  }
+  function ccObsTexto(r){ return (r.estado === "ok" ? (r.nota ? [r.nota] : []) : (r.correcciones || []).concat(r.nota ? [r.nota] : [])).join("; "); }
+  async function ccAbrirExcel(){
+    if(!currentUser || currentUser.role !== "cc") return;
+    const ov = document.getElementById("ccExcelModal");
+    ccLogCache = (await readLog(CC_LOG_KEY)) || [];
+    try{ await ccLogImportar(); }catch(err){}
+    const hoy = new Date(); const ini = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+    const dia = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    document.getElementById("ccXDesde").value = dia(ini); document.getElementById("ccXHasta").value = dia(hoy);
+    document.getElementById("ccXCodigo").value = ""; document.getElementById("ccXError").textContent = "";
+    const opts = (id, vals, todos) => { document.getElementById(id).innerHTML = `<option value="">${todos}</option>` + vals.map(v => `<option value="${escapeAttrLike(v)}">${escapeHtml(v)}</option>`).join(""); };
+    opts("ccXAsesor", [...new Set(ccLogCache.map(r => r.asesor).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es")), "Todos");
+    opts("ccXPor", [...new Set(ccLogCache.map(r => r.por).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es")), "Todos");
+    document.getElementById("ccXRes").value = "";
+    ov.classList.add("show"); ccPintarExcel();
+  }
+  function ccFiltradas(){
+    const d = document.getElementById("ccXDesde").value, h = document.getElementById("ccXHasta").value;
+    const t0 = d ? new Date(d + "T00:00:00").getTime() : -Infinity, t1 = h ? new Date(h + "T23:59:59").getTime() : Infinity;
+    const res = (document.getElementById("ccXRes") || {}).value || "", ase = (document.getElementById("ccXAsesor") || {}).value || "", por = (document.getElementById("ccXPor") || {}).value || "";
+    return ccLogCache.filter(r => { const t = new Date(r.fecha).getTime(); return !isNaN(t) && t >= t0 && t <= t1 && (!res || r.estado === res) && (!ase || (r.asesor || "") === ase) && (!por || (r.por || "") === por); }).sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
+  }
+  function ccPintarExcel(){
+    const filas = ccFiltradas();
+    document.getElementById("ccXCount").textContent = filas.length + " revisión(es) en el rango";
+    document.getElementById("ccXList").innerHTML = filas.length ? filas.map(r => `<div style="padding:8px 10px;border-bottom:1px solid #eceee9;">
+        <div style="display:flex;justify-content:space-between;gap:8px;"><b>${escapeHtml(r.placa)}</b><span style="font-size:.85rem;">${r.estado === "ok" ? "Listo CC" : "Con correcciones"}</span></div>
+        ${ccObsTexto(r) ? `<div class="historyMeta">${escapeHtml(ccObsTexto(r))}</div>` : ""}
+        <input type="datetime-local" class="ccXFecha" data-id="${escapeAttrLike(r.id)}" value="${ccInputLocal(r.fecha)}" max="${ccInputLocal()}" style="margin-top:4px;padding:6px;border-radius:6px;border:1px solid #d7d8d3;font-size:.9rem;">
+        ${r.editada ? `<span class="historyMeta"> · se hizo en otra fecha; registrada el ${escapeHtml(new Date(r.registro || r.origenFecha || r.fecha).toLocaleDateString("es-CR"))}</span>` : ""}
+      </div>`).join("") : `<div class="historyMeta" style="padding:12px;">No hay revisiones en ese rango.</div>`;
+  }
+  async function ccGuardarFechaEditada(id, valor){
+    const d = new Date(valor); if(isNaN(d)) return;
+    const iso = new Date(Math.min(d.getTime(), Date.now())).toISOString();
+    const r = ccLogCache.find(x => x.id === id); if(!r) return;
+    r.fecha = iso; r.editada = true;
+    await modificarListaCompartida(CC_LOG_KEY, 8000, list => { const x = list.find(y => y.id === id); if(x){ x.fecha = iso; x.editada = true; } });
+    ccPintarExcel();
+  }
+  async function ccDescargarExcel(){
+    const err = document.getElementById("ccXError");
+    if(!(await ccCodigoValido(document.getElementById("ccXCodigo").value))){ err.textContent = "Código incorrecto."; return; }
+    if(typeof XLSX === "undefined"){ err.textContent = "No se pudo cargar la herramienta de Excel — revisá tu conexión a internet."; return; }
+    const filas = ccFiltradas();
+    if(!filas.length){ err.textContent = "No hay revisiones en el rango elegido."; return; }
+    err.textContent = "";
+    const z = n => String(n).padStart(2, "0");
+    const fd = d => `${z(d.getDate())}/${z(d.getMonth() + 1)}/${d.getFullYear()}`, hd = d => `${z(d.getHours())}:${z(d.getMinutes())}`;
+    const rows = filas.map(r => { const d = new Date(r.fecha), reg = new Date(r.registro || r.origenFecha || r.fecha); return {
+      "Fecha de revisión": fd(reg), "Hora de revisión": hd(reg),
+      "Fecha en que se hizo": r.editada ? fd(d) : "", "Hora en que se hizo": r.editada ? hd(d) : "",
+      "Placa": r.placa, "Resultado": r.estado === "ok" ? "Listo CC" : "Con correcciones", "Observaciones": ccObsTexto(r), "Fecha de la revisión inicial (con correcciones)": r.reinspeccion && r.fechaProblema ? `${fd(new Date(r.fechaProblema))} ${hd(new Date(r.fechaProblema))}` : "", "Días para corregir": r.reinspeccion && r.fechaProblema ? Math.max(0, Math.round((new Date(r.fecha) - new Date(r.fechaProblema)) / 86400000)) : "",
+      "Modelo": r.modelo, "Color": r.color, "Asesor": r.asesor, "# OT": r.ot, "Ubicación": r.zona ? `${r.zona}${r.campo ? " · " + r.campo : ""}` : "", "Revisó": r.por }; });
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(rows);
+    ws["!cols"] = [{wch:16},{wch:14},{wch:19},{wch:17},{wch:12},{wch:17},{wch:48},{wch:24},{wch:14},{wch:18},{wch:12},{wch:16},{wch:10},{wch:26},{wch:12}];
+    XLSX.utils.book_append_sheet(wb, ws, "Control de calidad");
+    const cuentas = {}; filas.forEach(r => { if(r.estado === "problema") (r.correcciones || []).forEach(c => { cuentas[c] = (cuentas[c] || 0) + 1; }); });
+    const freq = Object.entries(cuentas).sort((a, b) => b[1] - a[1]);
+    if(freq.length){ const wsF = XLSX.utils.aoa_to_sheet([["Corrección", "Veces"], ...freq]); wsF["!cols"] = [{wch:30},{wch:10}]; XLSX.utils.book_append_sheet(wb, wsF, "Correcciones frecuentes"); }
+    const listos = filas.filter(r => r.estado === "ok").length;
+    const ws2 = XLSX.utils.aoa_to_sheet([["Resumen"],["Desde", document.getElementById("ccXDesde").value],["Hasta", document.getElementById("ccXHasta").value],["Total de revisiones", filas.length],["Listo CC", listos],["Con correcciones", filas.length - listos],["Generado", new Date().toLocaleString("es-CR")]]);
+    ws2["!cols"] = [{wch:22},{wch:22}];
+    XLSX.utils.book_append_sheet(wb, ws2, "Resumen");
+    XLSX.writeFile(wb, `Control_de_Calidad_${document.getElementById("ccXDesde").value}_a_${document.getElementById("ccXHasta").value}.xlsx`);
+    showToast("Excel generado");
+    document.getElementById("ccExcelModal").classList.remove("show");
+  }
+  document.getElementById("ccXCerrar").addEventListener("click", ()=> document.getElementById("ccExcelModal").classList.remove("show"));
+  document.getElementById("ccXDescargar").addEventListener("click", ccDescargarExcel);
+  document.getElementById("ccXDesde").addEventListener("change", ccPintarExcel);
+  document.getElementById("ccXHasta").addEventListener("change", ccPintarExcel);
+  ["ccXRes","ccXAsesor","ccXPor"].forEach(id => document.getElementById(id).addEventListener("change", ccPintarExcel));
+  document.getElementById("ccXList").addEventListener("change", ev => { const i = ev.target.closest && ev.target.closest(".ccXFecha"); if(i && i.value) ccGuardarFechaEditada(i.dataset.id, i.value); });
   function ccRenderPanel(){
     const box = document.getElementById("ccPanel");
     if(!box || box.style.display === "none") return;
@@ -9426,15 +9876,21 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       visit(c.plates); (c.areas || []).forEach(a=>{ visit(a.plates); (a.filas || []).forEach(f=> visit(f.plates)); });
     }));
     lista.sort((a,b)=> new Date(b.x.cc.fecha) - new Date(a.x.cc.fecha));
-    const pendientes = lista.filter(i => i.x.cc.estado === "problema");
+    const pendTodos = lista.filter(i => i.x.cc.estado === "problema").sort((a, b) => (ccPosibleCorregido(b.x) ? 1 : 0) - (ccPosibleCorregido(a.x) ? 1 : 0) || new Date(a.x.cc.fecha) - new Date(b.x.cc.fecha)); // primero los que parecen corregidos; luego los más antiguos
+    const asesoresPend = [...new Set(pendTodos.map(i => String(i.x.cc.avisarAsesor || i.x.aseguradora || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
+    if(ccFiltroAsesor && !asesoresPend.includes(ccFiltroAsesor)) ccFiltroAsesor = "";
+    const pendientes = ccFiltroAsesor ? pendTodos.filter(i => String(i.x.cc.avisarAsesor || i.x.aseguradora || "").trim() === ccFiltroAsesor) : pendTodos;
     const pendHtml = pendientes.map(({x, zk, campo})=>{
       const corr = (x.cc.correcciones || []).concat(x.cc.nota ? [x.cc.nota] : []);
       const f = new Date(x.cc.fecha);
       const dias = isNaN(f) ? 0 : Math.floor((Date.now() - f.getTime()) / 86400000);
+      const urg = dias >= CC_PEND_DIAS;
       const cuando = dias <= 0 ? "reportado hoy" : (dias === 1 ? "hace 1 día" : `hace ${dias} días`);
       const aviso = [x.cc.avisarAsesor ? "🧑‍💼 " + x.cc.avisarAsesor : (x.aseguradora ? "🧑‍💼 " + x.aseguradora : ""), x.cc.avisarSupervisor ? "👔 " + x.cc.avisarSupervisor : ""].filter(Boolean).join(" · ");
-      return `<div class="ccPendItem">
-        <div><strong>${escapeHtml(x.plate)}</strong> <span class="ccPendWhen">${escapeHtml(cuando)}</span></div>
+      const pc = ccPosibleCorregido(x);
+      return `<div class="ccPendItem" style="${pc ? "border-left:4px solid #2a7fd4;" : (urg ? "border-left:4px solid #c0392b;" : "")}">
+        ${pc ? `<div class="ccVolver" style="color:#1b5fa3;font-weight:700;font-size:.9rem;">🔁 Volver a revisar: pasó a ${escapeHtml(pc.etapa)}</div>` : ""}
+        <div><strong>${escapeHtml(x.plate)}</strong> <span class="ccPendWhen" style="${urg ? "color:#c0392b;font-weight:700;" : ""}">${urg ? "⚠️ " : ""}${escapeHtml(cuando)}</span></div>
         <div class="historyMeta">📍 ${escapeHtml(zoneInfo(zk).label)} · campo ${escapeHtml(String(campo))}${x.modelo ? " · " + escapeHtml(x.modelo) : ""}</div>
         <div class="ccPendCorr">🔧 ${escapeHtml(corr.join(", ") || "ver detalle")}</div>
         ${aviso ? `<div class="historyMeta">${escapeHtml(aviso)}</div>` : ""}
@@ -9445,6 +9901,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         </div>
       </div>`;
     }).join("");
+    const listosSinEnt = ccListosSinEntrega();
+    const hayEspacio = !!ccElegirEntrega();
+    const sinEnt = listosSinEnt.map(({x, zk, campo}) => `<div class="ccPendItem"><div><strong>${escapeHtml(x.plate)}</strong> <span class="historyMeta">📍 ${escapeHtml(zoneInfo(zk).label)} · campo ${escapeHtml(String(campo))}</span></div><div class="ccPendBtns"><button type="button" class="ccPendListo" data-cc-aentrega="${escapeAttrLike(x.plate)}" ${hayEspacio ? "" : "disabled"}>📦 Pasar a entrega</button></div></div>`).join("");
     const recientes = lista.filter(i => i.x.cc.estado === "ok").slice(0, 10).map(({x, zk, campo})=>{
       const ok = x.cc.estado === "ok";
       return `<button type="button" class="ccRecentItem ${ok ? "ok" : "bad"}" data-cc-plate="${escapeAttrLike(x.plate)}"><strong>${escapeHtml(x.plate)}</strong> · ${ok ? "✅ Listo CC" : "🚨 Con correcciones"}<div class="historyMeta">${escapeHtml(zoneInfo(zk).label)} · ${escapeHtml(String(campo))}${x.modelo ? " · " + escapeHtml(x.modelo) : ""}</div></button>`;
@@ -9455,15 +9914,26 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       <div class="ccPlateRow">
         <input type="text" id="ccPanelPlaca" placeholder="PLACA o chasis" maxlength="20" autocomplete="off" autocapitalize="characters" value="${escapeAttrLike(valor)}">
         <button type="button" id="ccPanelGo">Revisar</button>
+        <button type="button" id="ccPanelListo" title="Registrar Listo CC sin abrir el formulario">✅ Listo</button>
         <button type="button" id="ccPanelScan" title="Escanear el QR del vehículo">🔳</button>
+        <button type="button" id="ccPanelSerie" title="Revisar varios vehículos seguidos escaneando">🔳🔁</button>
       </div>
       <div class="ccSub" style="margin-top:8px;">Si la placa no está en el inventario, igual podés reportarla: indicás el asesor y el supervisor.</div>
-      <div class="ccPend"><h3>🚨 Pendientes con correcciones (${pendientes.length})</h3>${pendHtml || `<div class="historyMeta">No hay vehículos pendientes. 🎉</div>`}</div>
-      ${recientes ? `<div class="ccRecent"><h3>✅ Últimos Listo CC</h3>${recientes}</div>` : ""}`;
+      <div class="ccPend"><h3>🚨 Pendientes con correcciones (${pendientes.length})</h3>
+        ${asesoresPend.length > 1 || ccFiltroAsesor ? `<div style="display:flex;gap:6px;margin:6px 0;"><select id="ccFiltroAsesor" style="flex:1;padding:8px;border-radius:7px;border:1px solid #d7d8d3;"><option value="">Todos los asesores</option>${asesoresPend.map(a => `<option value="${escapeAttrLike(a)}"${a === ccFiltroAsesor ? " selected" : ""}>${escapeHtml(a)}</option>`).join("")}</select>${ccFiltroAsesor ? `<button type="button" class="secondaryBtn" id="ccAvisarTodos" style="flex:0 0 auto;">📲 Avisar todos</button>` : ""}</div>` : ""}
+        ${pendHtml || `<div class="historyMeta">No hay vehículos pendientes. 🎉</div>`}</div>
+      ${sinEnt ? `<div class="ccPend"><h3>📦 Listos sin espacio de entrega (${listosSinEnt.length})</h3><div class="historyMeta">Quedaron en su lugar porque Atrás 33-36 estaba lleno.${hayEspacio ? "" : " Todavía no hay espacio libre."}</div>${sinEnt}</div>` : ""}
+      ${recientes ? `<div class="ccRecent"><h3>✅ Últimos Listo CC</h3>${recientes}</div>` : ""}
+      <div style="margin-top:14px;"><button type="button" class="secondaryBtn" id="ccExcelBtn" style="width:100%;">📥 Descargar Excel de revisiones</button></div>`;
     const inp = document.getElementById("ccPanelPlaca");
     function ir(){ const v = inp.value.trim(); if(!v){ showToast("Escribí una placa"); return; } ccAbrir(v); }
     document.getElementById("ccPanelGo").addEventListener("click", ir);
-    document.getElementById("ccPanelScan").addEventListener("click", ()=> abrirRecorridoQr("cc"));
+    document.getElementById("ccPanelScan").addEventListener("click", ()=>{ ccSerie.activo = false; abrirRecorridoQr("cc"); });
+    document.getElementById("ccPanelSerie").addEventListener("click", ()=>{ ccSerie.activo = true; ccSerie.hechos = 0; abrirRecorridoQr("cc"); });
+    document.getElementById("ccExcelBtn").addEventListener("click", ccAbrirExcel);
+    document.getElementById("ccPanelListo").addEventListener("click", ()=>{ const v = inp.value.trim(); if(!v){ showToast("Escribí una placa"); return; } if(!findPlate(v)){ showToast("Esa placa no está en el inventario: usá «Revisar»", 4000); return; } ccMarcarListoRapido(v, { rapido: true }); inp.value = ""; });
+    const fa = document.getElementById("ccFiltroAsesor"); if(fa) fa.addEventListener("change", ()=>{ ccFiltroAsesor = fa.value; ccRenderPanel(); });
+    const ft = document.getElementById("ccAvisarTodos"); if(ft) ft.addEventListener("click", ()=> ccAvisarTodosAsesor(ccFiltroAsesor));
     inp.addEventListener("keydown", (ev)=>{ if(ev.key === "Enter"){ ev.preventDefault(); ir(); } });
   }
   document.getElementById("ccTabCC").addEventListener("click", ()=> ccSetVista("cc"));
@@ -9475,17 +9945,28 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if(l) ccMarcarListoRapido(l.getAttribute("data-cc-listo"));
     const a = ev.target.closest && ev.target.closest("[data-cc-aviso]");
     if(a) ccReenviarAviso(a.getAttribute("data-cc-aviso"));
+    const ae = ev.target.closest && ev.target.closest("[data-cc-aentrega]");
+    if(ae) ccPasarAEntrega(ae.getAttribute("data-cc-aentrega"));
   });
   // Pasa un vehículo de "pendiente con correcciones" a Listo CC (sale de la casilla de pendientes).
-  async function ccMarcarListoRapido(plate){
+  async function ccMarcarListoRapido(plate, opts){
     if(!puedeCC()) return;
     const found = findPlate(plate);
     if(!found){ showToast("No se encontró la placa"); return; }
-    if(!(await confirmUI(`¿${plate} ya quedó corregido y pasa a Listo CC? (pasa a los espacios de entrega 33-36 de Atrás)`))) return;
+    const e0 = found.platesArray[found.plateIdx];
+    const eraPendiente = !!(e0.cc && e0.cc.estado === "problema");
+    // Si venía con correcciones, esta es la segunda revisión: se confirma que se verificó de nuevo.
+    if(eraPendiente && !(await confirmUI(`¿${plate} se verificó de nuevo y ya quedó corregido?\nPasa a Listo CC y a los espacios de entrega 33-36 de Atrás.`, "Sí, verificado"))) return;
+    if(!eraPendiente && !(await ccConfirmarRepetida(e0, "ok"))) return;
+    const fr = await ccPreguntarFecha(plate);
+    if(!fr) return;
     const e = found.platesArray[found.plateIdx];
+    const prevCC = e.cc || null;
+    try{ await ccLogPrevio(e, prevCC, zoneInfo(found.zoneKey).label, state.zones[found.zoneKey][found.campoIdx].campo); }catch(err){}
     const snap = snapshotZones();
     const mov = ccMoverAEntrega(found);
-    e.cc = { estado: "ok", correcciones: [], nota: "", por: currentUser.username, fecha: new Date().toISOString(), corregido: true };
+    e.cc = { estado: "ok", correcciones: [], nota: "", por: currentUser.username, fecha: fr.iso, corregido: eraPendiente };
+    if(eraPendiente && prevCC && prevCC.fecha) e.cc.fechaProblema = prevCC.fecha;
     const etapaAntesRap = e.etapa || "";
     aplicarEtapa(e, "entrega", currentUser.username);
     invalidateResumenRowsCache();
@@ -9496,9 +9977,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       return;
     }
     if(mov && !mov.yaEstaba) await logUpdate(e.plate, mov.fromZone, mov.fromCampo, "Atras", mov.campo);
+    const fo = findPlate(e.plate); const co = fo ? state.zones[fo.zoneKey][fo.campoIdx] : null;
+    const zonaL = fo ? zoneInfo(fo.zoneKey).label : "";
+    await ccLogRegistrar(e, "ok", [], eraPendiente ? "Corregido: pasó a Listo CC" : "", zonaL, co ? co.campo : "", fr.iso, { editada: fr.cambiada, reinspeccion: eraPendiente, fechaProblema: eraPendiente && prevCC ? prevCC.fecha : "" });
     await logEtapa(e.plate, etapaAntesRap, "entrega");
     showToast(mov && !mov.yaEstaba ? `✅ ${plate} pasó a Listo CC y a Atrás · campo ${mov.campo}` : (mov ? `✅ ${plate} pasó a Listo CC` : `✅ ${plate} pasó a Listo CC (entrega 33-36 llena: se queda en su lugar)`), 4500);
     ccRenderPanel();
+    try{ await ccOfrecerAvisoListo(e, co ? zonaConSector(zonaL, co.campo) : zonaL, co ? co.campo : "", fr.iso); }catch(err){}
   }
   async function ccReenviarAviso(plate){
     const found = findPlate(plate);
@@ -9924,6 +10409,23 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     setTimeout(()=>{ try{ ov.querySelector("#leInput").focus(); }catch(e){} }, 80);
   }
   document.getElementById("listaEnvioBtn").addEventListener("click", abrirListaEnvio);
+  // Entregar a cliente desde la pantalla de fotos: mismo proceso que el menú del vehículo (confirma, pide quién entrega, registra).
+  document.addEventListener("click", async ev=>{
+    const b = ev.target.closest && ev.target.closest("#photoReportEntregarBtn");
+    if(!b || !b.dataset.plate || b.disabled) return;
+    b.disabled = true;
+    const dm = document.getElementById("dupModal"), z0 = dm.style.zIndex;
+    dm.style.zIndex = "80"; // la confirmación debe quedar por encima de esta pantalla
+    try{
+      const rol = currentUser && currentUser.role;
+      const ok = await entregarVehiculo(b.dataset.plate, rol === "consulta" ? { forzar: true, desdeBusqueda: true } : (rol === "admin" ? { forzar: true } : {}));
+      if(ok){
+        const cl = document.getElementById("photoReportCloseBtn"); if(cl) cl.click();
+        try{ renderAll(); }catch(err){}
+        try{ opsContinuar(); }catch(err){}
+      }
+    } finally { dm.style.zIndex = z0; b.disabled = false; }
+  });
   document.addEventListener("click", ev=>{ const b = ev.target.closest && ev.target.closest(".tarjetaBtn"); if(b && b.dataset.plate) compartirTarjetaPlaca(b.dataset.plate, b); });
   function openViewDetailModal(zoneKey, ci, pi){
     const arr = state.zones[zoneKey];
@@ -10281,6 +10783,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function _openPhotoReportModalInner(plate, zoneLabel, campoLabel, isTest, isAutoPrompt, aseguradora, modelo, color, circulacion, llave, lastUpdated){
     const overlay = document.getElementById("photoReportModal");
     const summaryBox = document.getElementById("photoReportSummary");
+    { const eb = document.getElementById("photoReportEntregarBtn");
+      if(eb){ eb.dataset.plate = plate; let ver = false; try{ const fe = !isTest && findPlate(normalizePlate(plate)); ver = !!fe && opsPuedeEntregar(fe.platesArray[fe.plateIdx]); }catch(err){} eb.style.display = ver ? "" : "none"; eb.disabled = false; } }
     { const tb = document.getElementById("photoReportTarjetaBtn"); if(tb){ tb.dataset.plate = plate; tb.style.display = (isTest || !findPlate(normalizePlate(plate))) ? "none" : ""; } }
     const fecha = new Date().toLocaleDateString("es-CR", { day:"2-digit", month:"short", year:"numeric" });
     const tiempoAqui = lastUpdated ? lastMovedLabel({ lastUpdated }) : null;
