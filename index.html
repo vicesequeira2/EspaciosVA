@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="app-version" content="20261215-111156">
 <title>Inventario de Parqueo</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -3991,8 +3992,6 @@ h2, .etTitle{ font-weight:600 !important; font-size:1.15rem !important; }
       <label class="ccLbl" for="ccSupervisor">👔 Supervisor que debe enterarse *</label>
       <input type="text" id="ccSupervisor" list="ccSupList" maxlength="60" placeholder="Nombre del supervisor" autocomplete="off">
       <datalist id="ccSupList"></datalist>
-      <label class="ccLbl" for="ccAsesorTel">📲 WhatsApp del asesor (opcional, se recuerda)</label>
-      <input type="tel" id="ccAsesorTel" maxlength="20" placeholder="Ej.: 8888 8888" autocomplete="off">
     </div>
     <div class="ccChoice">
       <button type="button" class="ccOpt" id="ccOkBtn">✅ Todo perfecto</button>
@@ -9113,9 +9112,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     lbls[0].textContent = noReg ? "🧑‍💼 Asesor al que pertenece el vehículo *" : "🧑‍💼 Avisar al asesor (opcional)";
     lbls[1].textContent = noReg ? "👔 Supervisor que debe enterarse *" : "👔 Avisar al supervisor (opcional)";
     inAsesor.value = noReg ? "" : (e.aseguradora || ""); inSup.value = "";
-    const inTel = document.getElementById("ccAsesorTel");
-    const syncTel = ()=>{ if(inTel) inTel.value = ccTelDe(inAsesor.value) || inTel.value; };
-    if(inTel){ inTel.value = ccTelDe(inAsesor.value); }
+    // Vehículo registrado: no se pide nombre (el aviso lleva solo "@" y se completa en WhatsApp). Sin registrar, sí se piden.
+    [lbls[0], inAsesor, lbls[1], inSup].forEach(el => { if(el) el.style.display = noReg ? "" : "none"; });
     { const vb = document.getElementById("ccVozBtn"); if(vb) vb.style.display = (window.SpeechRecognition || window.webkitSpeechRecognition) ? "" : "none"; }
     {
       const asesores = new Set();
@@ -9160,15 +9158,15 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     function texto(){
       const ubic = noReg ? "" : `${zonaConSector(zl, campoObj.campo)} · Campo: ${campoObj.campo}${(esPasillo(campoObj.campo) && e.referencia) ? " · " + e.referencia : ""}`;
       const aDest = inAsesor.value.trim(), sDest = inSup.value.trim();
-      const para = (aDest || sDest) ? [`📣 *Para:* ${[aDest ? "🧑‍💼 " + aDest + " (asesor)" : "", sDest ? "👔 " + sDest + " (supervisor)" : ""].filter(Boolean).join("  ·  ")}`] : [];
+      const para = ((aDest || sDest) ? [`📣 *Para:* ${[aDest ? "🧑‍💼 " + aDest + " (asesor)" : "", sDest ? "👔 " + sDest + " (supervisor)" : ""].filter(Boolean).join("  ·  ")}`] : []);
       const fecha = new Date(ccFechaElegida()).toLocaleDateString("es-CR", { day:"numeric", month:"short", year:"numeric" });
       const datos = [e.modelo ? `🚘 *Modelo:* ${e.modelo}` : "", e.color ? `🎨 *Color:* ${e.color}` : ""].filter(Boolean);
       if(estado === "ok"){
-        return [`*${e.plate.toUpperCase()}*`, "", "✅ *Vehículo Listo CC*", ...(movidoAEntrega ? ["🚚 *Pasó a espacios de entrega*"] : []), ...para, ...datos, ...(ubic ? [`📍 *Zona:* ${ubic}`] : []), `📅 *Fecha:* ${fecha}`, `🛡️ *Revisó:* ${currentUser.username}`].join("\n");
+        return [ccMencion(), `*${e.plate.toUpperCase()}*`, "", "✅ *Vehículo Listo CC*", ...(movidoAEntrega ? ["🚚 *Pasó a espacios de entrega*"] : []), ...para, ...datos, ...(ubic ? [`📍 *Zona:* ${ubic}`] : []), `📅 *Fecha:* ${fecha}`, `🛡️ *Revisó:* ${currentUser.username}`].join("\n");
       }
       const corr = Array.from(marcadas).map(x => `• ${x}`);
       if(notes.value.trim()) corr.push(`• ${notes.value.trim()}`);
-      return [`*${e.plate.toUpperCase()}*`, "", "🚨🚨 *ALERTA CC — requiere correcciones* 🚨🚨", ...para, ...datos, ...(ubic ? [`📍 *Zona:* ${ubic}`] : []), "", "🔧 *Correcciones:*", ...corr, "", `📅 *Fecha:* ${fecha}`, `🛡️ *Revisó:* ${currentUser.username}`].join("\n");
+      return [ccMencion(), `*${e.plate.toUpperCase()}*`, "", "🚨🚨 *ALERTA CC — requiere correcciones* 🚨🚨", ...para, ...datos, ...(ubic ? [`📍 *Zona:* ${ubic}`] : []), "", "🔧 *Correcciones:*", ...corr, "", `📅 *Fecha:* ${fecha}`, `🛡️ *Revisó:* ${currentUser.username}`].join("\n");
     }
     async function guardar(){
       if(inSup.value.trim()){
@@ -9215,7 +9213,6 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if(mov && !mov.yaEstaba) await logUpdate(e.plate, mov.fromZone, mov.fromCampo, "Atras", mov.campo);
       await ccLogRegistrar(e, estado, e.cc.correcciones, e.cc.nota, zl, campoObj ? campoObj.campo : "", fechaRev, { editada: frs.cambiada, reinspeccion: !!e.cc.fechaProblema, fechaProblema: e.cc.fechaProblema || "" });
       if(estado === "problema") ccFreqSumar(Array.from(marcadas));
-      { const tl = document.getElementById("ccAsesorTel"); const an = inAsesor.value.trim() || e.aseguradora; if(tl && tl.value.trim() && an) ccTelGuardar(an, tl.value); }
       await logEtapa(e.plate, etapaAntesCC, e.etapa || "");
       if(estado === "ok" && !mov) ccAvisoSinEntrega = true;
       if(r === "offline") showToast("📴 Sin conexión: el reporte CC se guardó en este dispositivo y se sincroniza solo para todos cuando vuelva la señal.", 6000);
@@ -9254,14 +9251,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       cerrar(); renderAll();
       if(estado === "ok" && ccAvisoSinEntrega) showToast("Listo CC guardado (espacios de entrega 33-36 llenos: se queda en su lugar)", 4500);
       try{
-        const telA = ccTelDe(inAsesor.value.trim() || e.aseguradora);
         const modoEnv = (document.getElementById("ccEnvioModo") || {}).value || "imagen";
         if(modoEnv === "imagen"){
           await ccCompartirTarjeta({ plate: e.plate, estado, correcciones: e.cc ? e.cc.correcciones : [], nota: e.cc ? e.cc.nota : "", fechaISO: ccFechaElegida(), registroISO: ccRegistroSel || ccFechaElegida(), cambiada: ccFechaCambiada,
             modelo: e.modelo, color: e.color, asesor: inAsesor.value.trim() || e.aseguradora, ot: e.ot, zona: zl ? zonaConSector(zl, campoObj ? campoObj.campo : "") : "", campo: campoObj ? campoObj.campo : "", por: currentUser ? currentUser.username : "", foto },
-            `${e.plate} · ${estado === "ok" ? "Listo CC" : "Requiere correcciones"}`);
+            `${[ccMencion(), e.plate + " · " + (estado === "ok" ? "Listo CC" : "Requiere correcciones")].filter(Boolean).join(" ")}`);
         }
-        else if(telA && !foto){ await ccEnviarWA(t, telA, false); } // con el número del asesor se abre su chat directo
         else if(navigator.share){
           const data = { text: t };
           if(foto && navigator.canShare && navigator.canShare({ files:[foto] })) data.files = [foto];
@@ -9277,9 +9272,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     notes.addEventListener("input", refrescar);
     function onCancelSerie(){ if(ccSerie.activo) setTimeout(() => { try{ abrirRecorridoQr("cc"); }catch(err){} }, 300); }
     shareBtn.addEventListener("click", onShare); saveBtn.addEventListener("click", onSave);
-    cancelBtn.addEventListener("click", cerrar); cancelBtn.addEventListener("click", onCancelSerie);
+    cancelBtn.addEventListener("click", onCancelSerie); cancelBtn.addEventListener("click", cerrar); // onCancelSerie va primero: cerrar() quita los oyentes
     inAsesor.addEventListener("input", refrescar); inSup.addEventListener("input", refrescar);
-    inAsesor.addEventListener("change", ()=>{ const t = ccTelDe(inAsesor.value); if(inTel && t) inTel.value = t; });
     refrescar();
     modal.classList.add("show");
   }
@@ -9571,13 +9565,15 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     filas.push([d.cambiada ? "Se hizo el" : "Fecha y hora", fmt(fecha)]);
     if(d.cambiada) filas.push(["Registrada el", fmt(reg)]);
     if(d.por) filas.push(["Revisó", d.por]);
-    const H = 250 + 190 + 40 + filas.length * 58 + (obsLineas.length ? 70 + obsLineas.length * 42 + 20 : 0) + (foto ? fh + 50 : 0) + 100;
+    const H = 410 + filas.length * 58 + (obsLineas.length ? 74 + obsLineas.length * 42 : 0) + (foto ? fh + 40 : 0) + 40 + 80;
     const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
     const c = cv.getContext("2d");
     c.fillStyle = "#ffffff"; c.fillRect(0, 0, W, H);
     c.fillStyle = col; c.fillRect(0, 0, W, 130);
-    c.fillStyle = "#ffffff"; c.font = "800 44px Arial, sans-serif";
-    c.fillText(ok ? "Vehículo listo · Control de calidad" : "Requiere correcciones · Control de calidad", pad, 82);
+    c.fillStyle = "#ffffff";
+    const tituloCC = ok ? "Vehículo listo · Control de calidad" : "Requiere correcciones · Control de calidad";
+    ajustarTexto(c, tituloCC, W - pad * 2, z => `800 ${z}px Arial, sans-serif`, 44, 26);
+    c.fillText(tituloCC, pad, 82);
     // placa
     const pw = 520, ph = 190, px = pad, py = 160;
     rrect(c, px, py, pw, ph, 20); c.fillStyle = "#4fcfa8"; c.fill(); c.lineWidth = 7; c.strokeStyle = "#1d8a68"; c.stroke();
@@ -9681,30 +9677,26 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }catch(e){ b.disabled = false; b.textContent = "🎤 Dictar observación"; }
   });
   // ---- Aviso al asesor por WhatsApp (con su número guardado, abre el chat directo) ----
-  function ccTelDe(asesor){ try{ return (JSON.parse(localStorage.getItem("cc_tel_asesor") || "{}") || {})[String(asesor || "").trim().toLowerCase()] || ""; }catch(e){ return ""; } }
-  function ccTelGuardar(asesor, tel){ try{ const m = JSON.parse(localStorage.getItem("cc_tel_asesor") || "{}") || {}; const k = String(asesor || "").trim().toLowerCase(); if(!k) return; const d = String(tel || "").replace(/\D/g, ""); if(d) m[k] = d; localStorage.setItem("cc_tel_asesor", JSON.stringify(m)); }catch(e){} }
-  async function ccEnviarWA(texto, tel, forzarMenu){
-    const d = String(tel || "").replace(/\D/g, "");
+  // Siempre abre el menú de compartir para elegir el grupo de WhatsApp donde se avisa.
+  function ccMencion(){ return "@"; } // solo el "@": el nombre se completa a mano en WhatsApp
+  async function ccEnviarWA(texto){
     try{
-      if(d && !forzarMenu){ window.open("https://wa.me/" + (d.length === 8 ? "506" + d : d) + "?text=" + encodeURIComponent(texto), "_blank"); return; }
       if(navigator.share) await navigator.share({ text: texto });
       else window.open("https://wa.me/?text=" + encodeURIComponent(texto), "_blank");
     }catch(err){ /* compartir cancelado */ }
   }
   function ccTextoListo(e, zona, campo, fechaISO){
     const f = new Date(fechaISO).toLocaleDateString("es-CR", { day:"numeric", month:"short", year:"numeric" });
-    return [`*${e.plate.toUpperCase()}*`, "", "✅ *Vehículo Listo CC*", ...(e.aseguradora ? [`🧑‍💼 *Asesor:* ${e.aseguradora}`] : []), ...(e.modelo ? [`🚘 *Modelo:* ${e.modelo}`] : []), ...(e.color ? [`🎨 *Color:* ${e.color}`] : []), ...(zona ? [`📍 *Zona:* ${zona}${campo ? " · Campo: " + campo : ""}`] : []), `📅 *Fecha:* ${f}`, `🛡️ *Revisó:* ${currentUser ? currentUser.username : ""}`].join("\n");
+    return [ccMencion(), `*${e.plate.toUpperCase()}*`, "", "✅ *Vehículo Listo CC*", ...(e.aseguradora ? [`🧑‍💼 *Asesor:* ${e.aseguradora}`] : []), ...(e.modelo ? [`🚘 *Modelo:* ${e.modelo}`] : []), ...(e.color ? [`🎨 *Color:* ${e.color}`] : []), ...(zona ? [`📍 *Zona:* ${zona}${campo ? " · Campo: " + campo : ""}`] : []), `📅 *Fecha:* ${f}`, `🛡️ *Revisó:* ${currentUser ? currentUser.username : ""}`].join("\n");
   }
   // Después de dejar un vehículo en Listo CC: ofrece avisar al asesor (un toque).
   async function ccOfrecerAvisoListo(e, zona, campo, fechaISO){
     const asesor = String((e.cc && e.cc.avisarAsesor) || e.aseguradora || "").trim();
-    if(!asesor) return;
-    const tel = ccTelDe(asesor);
-    const si = await confirmGrande("📲 ¿Avisar que está listo?", `<div class="bigPlate">${escapeHtml(e.plate)}</div><p style="font-size:1.05rem;margin:8px 0;">Se prepara el mensaje para <b>${escapeHtml(asesor)}</b>${tel ? " y se abre su WhatsApp." : "."}</p>`, "Sí, avisar");
+    const si = await confirmGrande("📲 ¿Avisar que está listo?", `<div class="bigPlate">${escapeHtml(e.plate)}</div><p style="font-size:1.05rem;margin:8px 0;">Se prepara el mensaje${asesor ? " para <b>" + escapeHtml(asesor) + "</b>" : ""}. Elegís el grupo de WhatsApp; el mensaje empieza con <b>@</b>.</p>`, "Sí, avisar");
     if(!si) return;
     if(ccModoEnvio() === "imagen"){
-      await ccCompartirTarjeta({ plate: e.plate, estado: "ok", correcciones: [], nota: "", fechaISO, modelo: e.modelo, color: e.color, asesor: e.aseguradora, ot: e.ot, zona, campo, por: currentUser ? currentUser.username : "" }, `${e.plate} · Listo CC`);
-    } else await ccEnviarWA(ccTextoListo(e, zona, campo, fechaISO), tel, false);
+      await ccCompartirTarjeta({ plate: e.plate, estado: "ok", correcciones: [], nota: "", fechaISO, modelo: e.modelo, color: e.color, asesor: e.aseguradora, ot: e.ot, zona, campo, por: currentUser ? currentUser.username : "" }, `${[ccMencion(), e.plate + " · Listo CC"].filter(Boolean).join(" ")}`);
+    } else await ccEnviarWA(ccTextoListo(e, zona, campo, fechaISO));
   }
   async function ccAvisarTodosAsesor(asesor){
     const lista = [];
@@ -9715,8 +9707,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if(!lista.length){ showToast("Ese asesor no tiene pendientes"); return; }
     lista.sort((a, b) => new Date(a.x.cc.fecha) - new Date(b.x.cc.fecha));
     const partes = lista.map(({ x, zk, campo }) => { const corr = (x.cc.correcciones || []).concat(x.cc.nota ? [x.cc.nota] : []).map(t => `   • ${t}`).join("\n"); return `*${x.plate.toUpperCase()}*${x.modelo ? " — " + x.modelo : ""}\n📍 ${zonaConSector(zoneInfo(zk).label, campo)} · Campo ${campo}\n${corr}`; });
-    const t = [`🚨 *CC — correcciones pendientes (${lista.length})*`, `🧑‍💼 *Asesor:* ${asesor}`, "", partes.join("\n\n")].join("\n");
-    await ccEnviarWA(t, ccTelDe(asesor), false);
+    const t = [ccMencion(), `🚨 *CC — correcciones pendientes (${lista.length})*`, `🧑‍💼 *Asesor:* ${asesor}`, "", partes.join("\n\n")].join("\n");
+    await ccEnviarWA(t);
   }
   const CC_PEND_DIAS = 2; // desde cuántos días sin resolver se marca como urgente
   let ccFiltroAsesor = "";
@@ -9993,7 +9985,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const aDest = c.avisarAsesor || e.aseguradora || "", sDest = c.avisarSupervisor || "";
     const corr = (c.correcciones || []).map(x => `• ${x}`);
     if(c.nota) corr.push(`• ${c.nota}`);
-    const t = [`*${e.plate.toUpperCase()}*`, "", "🚨 *RECORDATORIO CC — correcciones pendientes* 🚨",
+    const t = [ccMencion(), `*${e.plate.toUpperCase()}*`, "", "🚨 *RECORDATORIO CC — correcciones pendientes* 🚨",
       ...((aDest || sDest) ? [`📣 *Para:* ${[aDest ? "🧑‍💼 " + aDest + " (asesor)" : "", sDest ? "👔 " + sDest + " (supervisor)" : ""].filter(Boolean).join("  ·  ")}`] : []),
       ...(e.modelo ? [`🚘 *Modelo:* ${e.modelo}`] : []), ...(e.color ? [`🎨 *Color:* ${e.color}`] : []),
       `📍 *Zona:* ${zonaConSector(zoneInfo(found.zoneKey).label, campoObj.campo)} · Campo: ${campoObj.campo}`,
@@ -18962,6 +18954,50 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
   window.addEventListener("load", ()=>{ navigator.serviceWorker.register("sw.js").catch(()=>{}); });
 }
+</script>
+<style id="updBadgeCss">
+#updBadge{ position:fixed; left:50%; top:10px; transform:translateX(-50%); z-index:100000; display:none; align-items:center; gap:10px; max-width:calc(100vw - 20px); padding:8px 8px 8px 14px; background:#1e2326; color:#fff; border-radius:999px; box-shadow:0 4px 16px rgba(0,0,0,.28); font:600 .88rem/1.2 Inter,Arial,sans-serif; }
+#updBadge.show{ display:flex; }
+#updBadge button{ border:0; background:#4fcfa8; color:#0b2e24; font:700 .88rem Inter,Arial,sans-serif; padding:7px 14px; border-radius:999px; cursor:pointer; }
+#updBadge button:disabled{ opacity:.7; cursor:default; }
+@media print{ #updBadge{ display:none !important; } }
+</style>
+<div id="updBadge" role="status" aria-live="polite"><span>🔄 Hay una nueva versión</span><button type="button" id="updBadgeBtn">Actualizar</button></div>
+<script id="updBadgeJs">
+// Avisa cuando se publicó una versión nueva de la app y deja actualizar con un toque.
+(function(){
+  if(!/^https?:$/.test(location.protocol)) return; // desde un archivo local no hay con qué comparar
+  const leer = (txt)=>{ const m = /<meta\s+name="app-version"\s+content="([^"]+)"/i.exec(txt || ""); return m ? m[1] : ""; };
+  const mia = (document.querySelector('meta[name="app-version"]') || {}).content || "";
+  if(!mia) return;
+  const badge = document.getElementById("updBadge"), btn = document.getElementById("updBadgeBtn");
+  let ultimo = 0, nueva = "", ocupado = false;
+  async function revisar(){
+    if(ocupado || nueva || !navigator.onLine) return;
+    if(Date.now() - ultimo < 30000) return;
+    ultimo = Date.now(); ocupado = true;
+    try{
+      const r = await fetch(location.pathname + location.search, { cache: "no-store", headers: { "Accept": "text/html" } });
+      if(!r.ok) return;
+      const v = leer((await r.text()).slice(0, 4000));
+      if(v && v !== mia){ nueva = v; badge.classList.add("show"); }
+    }catch(e){ /* sin señal: se vuelve a intentar luego */ }
+    finally{ ocupado = false; }
+  }
+  btn.addEventListener("click", ()=>{
+    btn.disabled = true; btn.textContent = "Actualizando…";
+    // Un instante para que termine cualquier guardado en curso y luego se carga la versión nueva (con otra dirección para saltarse la copia vieja).
+    setTimeout(()=>{
+      const u = new URL(location.href); u.searchParams.set("_v", nueva || String(Date.now()));
+      location.replace(u.toString());
+    }, 1600);
+  });
+  document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) revisar(); });
+  window.addEventListener("focus", revisar);
+  window.addEventListener("online", revisar);
+  setInterval(revisar, 3 * 60 * 1000);
+  setTimeout(revisar, 20000);
+})();
 </script>
 <script id="fxJs">
 /* ===== Experiencia Automotriz del Día (módulo independiente) =====
