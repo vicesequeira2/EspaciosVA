@@ -7,10 +7,163 @@
 -->
 <html lang="es">
 <head>
+<meta name="app-version" content="20261217-104439">
+<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://cdnjs.cloudflare.com https://*.firebaseio.com https://*.firebasedatabase.app https://apis.google.com https://www.gstatic.com https://*.googleapis.com; frame-src 'self' about: blob: https://*.firebaseio.com https://*.firebasedatabase.app https://*.firebaseapp.com https://*.google.com; worker-src 'self' blob:">
+<script id="shieldJs">
+/* Escudo de seguridad: detecta y frena lo que no debería estar en la app (scripts o marcos ajenos, conexiones a sitios no permitidos,
+   código escondido en textos o datos) y lo anota para el admin. No toca ni borra datos del inventario. */
+(function(){
+  "use strict";
+  if(window.__shield) return;
+  const OK_RED = [/(^|\.)firebaseio\.com$/, /(^|\.)firebasedatabase\.app$/, /(^|\.)googleapis\.com$/, /(^|\.)gstatic\.com$/, /(^|\.)firebaseapp\.com$/, /^cdnjs\.cloudflare\.com$/, /^apis\.google\.com$/, /^wa\.me$/, /^api\.whatsapp\.com$/];
+  const OK_ABRIR = [/^wa\.me$/, /^api\.whatsapp\.com$/, /^web\.whatsapp\.com$/];
+  const SCRIPTS_OK = ["https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js","https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js","https://cdnjs.cloudflare.com/ajax/libs/firebase/12.15.0/firebase-app-compat.min.js","https://cdnjs.cloudflare.com/ajax/libs/firebase/12.15.0/firebase-database-compat.min.js","https://cdnjs.cloudflare.com/ajax/libs/firebase/12.15.0/firebase-auth-compat.min.js"];
+  const K_LOCAL = "sec_local", K_PEND = "sec_pend";
+  const vistos = new Set(); let total = 0;
+  function leer(k){ try{ const v = JSON.parse(localStorage.getItem(k) || "[]"); return Array.isArray(v) ? v : []; }catch(e){ return []; } }
+  function guardar(k, v){ try{ localStorage.setItem(k, JSON.stringify(v.slice(-60))); }catch(e){} }
+  function corto(s, n){ s = String(s == null ? "" : s).replace(/\s+/g, " "); return s.length > (n || 140) ? s.slice(0, n || 140) + "…" : s; }
+  function reportar(tipo, detalle){
+    try{
+      const clave = tipo + "|" + corto(detalle, 80);
+      if(vistos.has(clave) || total >= 40) return; vistos.add(clave); total++;
+      const e = { ts: new Date().toISOString(), tipo: String(tipo), detalle: corto(detalle, 200) };
+      guardar(K_LOCAL, leer(K_LOCAL).concat([e])); guardar(K_PEND, leer(K_PEND).concat([e]));
+      try{ console.warn("[Seguridad]", e.tipo, e.detalle); }catch(x){}
+      if(typeof window.__shieldAviso === "function"){ try{ window.__shieldAviso(e); }catch(x){} }
+    }catch(x){}
+  }
+  function hostOk(u, lista){
+    try{
+      if(u == null || u === "") return true;
+      const s = String(u).trim();
+      if(/^(data|blob|about):/i.test(s)) return !/^data:\s*text\/html/i.test(s);
+      // Una dirección relativa (manifest.json, icon-192.png, ./x) siempre es de la propia página, aunque se abra desde una vista previa (blob:, about:, srcdoc).
+      if(!/^[a-z][a-z0-9+.-]*:/i.test(s) && s.slice(0, 2) !== "//") return true;
+      let x; try{ x = new URL(s, location.href); }catch(e){ x = new URL(s, "https://pagina.invalid/"); }
+      if(/^(javascript|vbscript):/i.test(x.protocol)) return false;
+      if(x.protocol === location.protocol && x.host === location.host) return true;
+      if(lista === OK_ABRIR && /^(mailto|tel):$/i.test(x.protocol)) return true;
+      return (lista || OK_RED).some(r => r.test(x.hostname));
+    }catch(e){ return false; }
+  }
+  // ---- Conexiones a sitios no permitidos (sacar datos hacia afuera) ----
+  try{
+    const f0 = window.fetch;
+    if(f0) window.fetch = function(i){ const u = typeof i === "string" ? i : (i && (i.url || i.href)) || ""; if(!hostOk(u)){ reportar("red", "fetch bloqueado hacia " + corto(u, 100)); return Promise.reject(new TypeError("Bloqueado por seguridad")); } return f0.apply(this, arguments); };
+    const o0 = window.XMLHttpRequest && XMLHttpRequest.prototype.open;
+    if(o0) XMLHttpRequest.prototype.open = function(m, u){ if(!hostOk(u)){ reportar("red", "XHR bloqueado hacia " + corto(u, 100)); throw new DOMException("Bloqueado por seguridad", "SecurityError"); } return o0.apply(this, arguments); };
+    if(navigator.sendBeacon){ const b0 = navigator.sendBeacon.bind(navigator); navigator.sendBeacon = function(u){ if(!hostOk(u)){ reportar("red", "sendBeacon bloqueado hacia " + corto(u, 100)); return false; } return b0.apply(null, arguments); }; }
+    ["WebSocket", "EventSource"].forEach(n => { const C = window[n]; if(typeof C === "function") window[n] = new Proxy(C, { construct(t, a){ if(!hostOk(a[0])){ reportar("red", n + " bloqueado hacia " + corto(a[0], 100)); throw new DOMException("Bloqueado por seguridad", "SecurityError"); } return Reflect.construct(t, a); } }); });
+    const w0 = window.open;
+    if(w0) window.open = function(u){ if(u && !hostOk(u, OK_ABRIR)){ reportar("red", "window.open bloqueado hacia " + corto(u, 100)); return null; } return w0.apply(window, arguments); };
+  }catch(e){}
+  // Solo se anotan las violaciones hacia sitios que esta app NO permite; los bloqueos de la vista previa o del navegador hacia sitios permitidos no son un ataque.
+  document.addEventListener("securitypolicyviolation", ev => { const b = ev.blockedURI || ""; if(b && /^https?:|^wss?:/i.test(b) && hostOk(b)) return; if(/^(inline|eval|about|data|blob)$/i.test(b) && !ev.sample) return; reportar("csp", (ev.violatedDirective || "") + " → " + corto(b || ev.sample || "", 120)); });
+  // ---- Revisión de elementos (scripts, marcos, atributos de eventos, enlaces javascript:) ----
+  const ATTR_URL = ["href", "src", "action", "formaction", "data", "xlink:href", "poster"];
+  const TAG_MEDIA = /^(IMG|VIDEO|AUDIO|SOURCE|TRACK|INPUT)$/;
+  function quitar(el){ try{ el.remove(); }catch(e){ try{ el.parentNode && el.parentNode.removeChild(el); }catch(x){} } }
+  function revisarEl(el, estatico){
+    let n = 0;
+    try{
+      const tag = el.tagName;
+      if(tag === "SCRIPT"){
+        const s = el.getAttribute("src");
+        if(estatico || (s && !hostOk(s)) || (!s && document.readyState !== "loading")){ reportar("script", s ? "script ajeno " + corto(s, 100) : "script insertado: " + corto(el.textContent, 80)); quitar(el); return 1; }
+      } else if(/^(IFRAME|FRAME|FRAMESET|OBJECT|EMBED|APPLET)$/.test(tag)){
+        const s = el.getAttribute("src") || el.getAttribute("data") || "";
+        if(estatico || el.hasAttribute("srcdoc") || (s && !/^javascript:/i.test(s) && !hostOk(s))){ reportar("marco", "marco/objeto no permitido " + corto(s || tag, 100)); quitar(el); return 1; }
+        if(/^javascript:/i.test(s)) reportar("marco", "marco con javascript: (se deja, solo se anota)");
+      } else if(/^(BASE|META)$/.test(tag) && estatico){ reportar("etiqueta", "<" + tag.toLowerCase() + "> en texto de la página"); quitar(el); return 1; }
+      else if(tag === "LINK"){ const h = el.getAttribute("href"); if(estatico || (h && !hostOk(h))){ reportar("etiqueta", "enlace a recurso ajeno " + corto(h, 100)); quitar(el); return 1; } }
+      const attrs = el.attributes ? Array.prototype.slice.call(el.attributes) : [];
+      for(const a of attrs){
+        const nm = a.name.toLowerCase(), v = a.value;
+        if(nm.slice(0, 2) === "on"){ el.removeAttribute(a.name); reportar("evento", "atributo " + nm + " en <" + tag.toLowerCase() + ">: " + corto(v, 80)); n++; }
+        else if(ATTR_URL.indexOf(nm) >= 0){
+          if(/^\s*(javascript|vbscript):/i.test(v) && tag !== "IFRAME"){ el.removeAttribute(a.name); reportar("enlace", nm + " con javascript: en <" + tag.toLowerCase() + ">"); n++; }
+          else if(/^\s*data:\s*text\/html/i.test(v)){ el.removeAttribute(a.name); reportar("enlace", nm + " con data:text/html"); n++; }
+          else if((nm === "action" || nm === "formaction") && !hostOk(v)){ el.removeAttribute(a.name); reportar("formulario", "formulario hacia " + corto(v, 100)); n++; }
+          else if(nm === "src" && TAG_MEDIA.test(tag) && !hostOk(v)){ el.removeAttribute(a.name); reportar("red", "imagen/medio de sitio ajeno " + corto(v, 100)); n++; }
+        } else if(nm === "srcdoc"){ el.removeAttribute(a.name); reportar("marco", "srcdoc en <" + tag.toLowerCase() + ">"); n++; }
+      }
+    }catch(e){}
+    return n;
+  }
+  // ---- Todo texto que se convierte en HTML pasa primero por una revisión en un espacio sin vida ----
+  const PRE = /<\s*(script|iframe|frame|frameset|object|embed|applet|base|meta|link)\b|[\s"'\/]on[a-z]+\s*=|(javascript|vbscript)\s*:|srcdoc\s*=|data\s*:\s*text\/html|<\s*(form|img|video|audio|source|input)\b[^>]*(action|src)\s*=\s*["']?\s*https?:/i;
+  function limpiarHtml(html){
+    try{
+      if(typeof html !== "string" || !PRE.test(html)) return html;
+      const t = document.createElement("template"); t.innerHTML = html;
+      let n = 0;
+      t.content.querySelectorAll("*").forEach(el => { n += revisarEl(el, true); });
+      return n ? t.innerHTML : html;
+    }catch(e){ return html; }
+  }
+  try{
+    const d = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
+    if(d && d.set) Object.defineProperty(Element.prototype, "innerHTML", { configurable: true, enumerable: d.enumerable, get: d.get, set(v){ d.set.call(this, limpiarHtml(v)); } });
+    const i0 = Element.prototype.insertAdjacentHTML;
+    Element.prototype.insertAdjacentHTML = function(pos, html){ return i0.call(this, pos, limpiarHtml(html)); };
+    const od = Object.getOwnPropertyDescriptor(Element.prototype, "outerHTML");
+    if(od && od.set) Object.defineProperty(Element.prototype, "outerHTML", { configurable: true, enumerable: od.enumerable, get: od.get, set(v){ od.set.call(this, limpiarHtml(v)); } });
+  }catch(e){}
+  try{
+    new MutationObserver(recs => {
+      for(const r of recs){
+        if(r.type === "attributes"){
+          const nm = (r.attributeName || "").toLowerCase();
+          if(nm.slice(0, 2) === "on" || ATTR_URL.indexOf(nm) >= 0 || nm === "srcdoc") revisarEl(r.target, false);
+        } else r.addedNodes.forEach(nd => {
+          if(nd.nodeType !== 1) return;
+          revisarEl(nd, false);
+          if(nd.querySelectorAll) nd.querySelectorAll("script,iframe,frame,object,embed,applet").forEach(x => revisarEl(x, false));
+        });
+      }
+    }).observe(document, { childList: true, subtree: true, attributes: true });
+  }catch(e){}
+  // ---- Búsqueda de código escondido dentro de los datos ----
+  const PELIGRO = /<\s*(script|iframe|object|embed|svg|img|link|meta|base|style|form|body|video|audio)\b|(javascript|vbscript)\s*:|[\s"'\/]on[a-z]{3,}\s*=\s*["'`]?\S|data\s*:\s*text\/html|\beval\s*\(|document\s*\.\s*(cookie|write)|\bnew\s+Function\b|XMLHttpRequest|\bfetch\s*\(|sendBeacon|localStorage\s*\.\s*(getItem|setItem)|importScripts/i;
+  function escanear(obj, etiqueta){
+    let halladas = 0;
+    try{
+      const pila = [[obj, ""]]; let nodos = 0;
+      while(pila.length && nodos < 400000 && halladas < 5){
+        const [v, ruta] = pila.pop(); nodos++;
+        if(typeof v === "string"){
+          if(v.length < 3 || v.charAt(0) === "E" && v.indexOf("ENC1:") === 0) continue;
+          if(PELIGRO.test(v)){ halladas++; reportar("dato", (etiqueta || "datos") + " · " + ruta + ": " + corto(v, 90)); }
+        } else if(v && typeof v === "object"){
+          const ks = Array.isArray(v) ? null : Object.keys(v);
+          if(ks){ for(const k of ks){
+            if(k === "__proto__" || k === "constructor" || k === "prototype"){ halladas++; reportar("dato", (etiqueta || "datos") + " · llave peligrosa '" + k + "' en " + ruta); continue; }
+            if(PELIGRO.test(k)){ halladas++; reportar("dato", (etiqueta || "datos") + " · nombre de campo sospechoso en " + ruta + ": " + corto(k, 60)); }
+            pila.push([v[k], ruta + "/" + k]);
+          } } else for(let i = 0; i < v.length; i++) pila.push([v[i], ruta + "[" + i + "]"]);
+        }
+      }
+    }catch(e){}
+    return halladas;
+  }
+  // ---- Revisión general de la página (se usa al abrir el panel de seguridad y cada cierto tiempo) ----
+  function integridad(){
+    const r = { scripts: 0, ajenos: 0, recursosAjenos: 0, notas: [] };
+    try{
+      document.querySelectorAll("script[src]").forEach(s => { r.scripts++; const u = s.getAttribute("src"); if(SCRIPTS_OK.indexOf(u) < 0 && !/(^|\.)(firebaseio\.com|firebasedatabase\.app)$/.test((function(){ try{ return new URL(u, location.href).hostname; }catch(e){ return ""; } })()) && !hostOk(u, [/^$/]) ){ r.ajenos++; reportar("script", "script no esperado " + corto(u, 100)); } });
+      document.querySelectorAll("iframe,object,embed").forEach(x => { if(!x.closest("#shieldIgnore")) revisarEl(x, false); });
+      (performance.getEntriesByType ? performance.getEntriesByType("resource") : []).forEach(e => { if(!hostOk(e.name)){ r.recursosAjenos++; reportar("red", "se cargó un recurso de " + corto(e.name, 100)); } });
+      [["firebase", typeof window.firebase], ["XLSX", typeof window.XLSX], ["Chart", typeof window.Chart]].forEach(([n, t]) => { if(t === "undefined") r.notas.push("No cargó " + n + " (¿sin señal?)"); });
+    }catch(e){}
+    return r;
+  }
+  window.__shield = { reportar, escanear, integridad, hostOk, limpiarHtml, locales: () => leer(K_LOCAL), tomarPendientes: () => { const q = leer(K_PEND); guardar(K_PEND, []); return q; }, devolver: q => guardar(K_PEND, leer(K_PEND).concat(q || [])) };
+})();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="app-version" content="20261215-111156">
 <title>Inventario de Parqueo</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -3674,6 +3827,7 @@ h2, .etTitle{ font-weight:600 !important; font-size:1.15rem !important; }
             <button id="unifyModelosBtn"><span class="amIc">🧹</span><span class="amTx">Unificar modelos</span></button>
             <button id="dedupePlatesBtn"><span class="amIc">🧹</span><span class="amTx">Quitar placas repetidas<small>Ya se hace solo; úsalo para revisar</small></span></button>
             <button id="cleanPlatesBtn"><span class="amIc">🧹</span><span class="amTx">Limpiar formato de placas</span></button>
+            <button id="segBtn"><span class="amIc">🛡️</span><span class="amTx">Seguridad<small>Alertas y revisión de la app</small></span></button>
             <button id="ccCodigoBtn"><span class="amIc">🔑</span><span class="amTx">Código del Excel de CC<small>Cambiar el código de descarga</small></span></button>
             <button id="checkinItemsBtn"><span class="amIc">📋</span><span class="amTx">Ítems de check-in</span></button>
             <button id="testPhotoReportBtn"><span class="amIc">🧪</span><span class="amTx">Probar compartir fotos</span></button>
@@ -3948,6 +4102,10 @@ h2, .etTitle{ font-weight:600 !important; font-size:1.15rem !important; }
     <div class="ccChoice" id="avaLlave">
       <button type="button" class="ccOpt" data-v="tablero">🗂️ Llave en tablero</button>
       <button type="button" class="ccOpt" data-v="vehiculo">🔑 Dentro del vehículo</button>
+    </div>
+    <div id="avaAddRapido" style="display:none;margin-top:10px;">
+      <label class="ccLbl">⚡ Agregar directo en un lugar reciente</label>
+      <div class="ccChoice" id="avaAddRapidoBtns"></div>
     </div>
     <div class="modalActions" style="flex-direction:column; gap:8px;">
       <button class="primaryBtn" id="avaAddNext" disabled>Elegir campo →</button>
@@ -8443,7 +8601,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     return `<label style="display:block;text-align:left;margin-top:10px;font-weight:700;">👤 ¿Quién entrega? <small style="font-weight:400;">(obligatorio)</small>
       <input type="text" id="entregaQuien" list="entregaQuienList" autocomplete="off" placeholder="Nombre de quien entrega" value="" style="width:100%;margin-top:4px;padding:12px;font-size:1.05rem;border-radius:10px;border:1px solid var(--border-soft);text-transform:uppercase;">
       <datalist id="entregaQuienList">${rec.map(n => `<option value="${escapeAttrLike(n)}"></option>`).join("")}</datalist></label>
-      ${rec.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">${rec.slice(0, 6).map(n => `<button type="button" onclick="document.getElementById('entregaQuien').value=this.textContent" style="padding:6px 12px;border-radius:999px;border:1px solid var(--border-soft);background:var(--surface);color:var(--ink);font-weight:700;">${escapeHtml(n)}</button>`).join("")}</div>` : ""}`;
+      ${rec.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">${rec.slice(0, 6).map(n => `<button type="button" data-quien-chip="1" style="padding:6px 12px;border-radius:999px;border:1px solid var(--border-soft);background:var(--surface);color:var(--ink);font-weight:700;">${escapeHtml(n)}</button>`).join("")}</div>` : ""}`;
   }
   // Muestra la confirmación con el campo "quién entrega"; no deja seguir si está vacío.
   async function confirmarEntregaConQuien(titulo, html, okTxt){
@@ -9156,17 +9314,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       slot.classList.add("hasPhoto");
     }
     function texto(){
-      const ubic = noReg ? "" : `${zonaConSector(zl, campoObj.campo)} · Campo: ${campoObj.campo}${(esPasillo(campoObj.campo) && e.referencia) ? " · " + e.referencia : ""}`;
-      const aDest = inAsesor.value.trim(), sDest = inSup.value.trim();
-      const para = ((aDest || sDest) ? [`📣 *Para:* ${[aDest ? "🧑‍💼 " + aDest + " (asesor)" : "", sDest ? "👔 " + sDest + " (supervisor)" : ""].filter(Boolean).join("  ·  ")}`] : []);
-      const fecha = new Date(ccFechaElegida()).toLocaleDateString("es-CR", { day:"numeric", month:"short", year:"numeric" });
-      const datos = [e.modelo ? `🚘 *Modelo:* ${e.modelo}` : "", e.color ? `🎨 *Color:* ${e.color}` : ""].filter(Boolean);
-      if(estado === "ok"){
-        return [ccMencion(), `*${e.plate.toUpperCase()}*`, "", "✅ *Vehículo Listo CC*", ...(movidoAEntrega ? ["🚚 *Pasó a espacios de entrega*"] : []), ...para, ...datos, ...(ubic ? [`📍 *Zona:* ${ubic}`] : []), `📅 *Fecha:* ${fecha}`, `🛡️ *Revisó:* ${currentUser.username}`].join("\n");
-      }
-      const corr = Array.from(marcadas).map(x => `• ${x}`);
-      if(notes.value.trim()) corr.push(`• ${notes.value.trim()}`);
-      return [ccMencion(), `*${e.plate.toUpperCase()}*`, "", "🚨🚨 *ALERTA CC — requiere correcciones* 🚨🚨", ...para, ...datos, ...(ubic ? [`📍 *Zona:* ${ubic}`] : []), "", "🔧 *Correcciones:*", ...corr, "", `📅 *Fecha:* ${fecha}`, `🛡️ *Revisó:* ${currentUser.username}`].join("\n");
+      const ubic = noReg ? "" : `${zonaConSector(zl, campoObj.campo)} · Campo ${campoObj.campo}${(esPasillo(campoObj.campo) && e.referencia) ? " · " + e.referencia : ""}`;
+      return ccArmarTexto({ estado, plate: e.plate, modelo: e.modelo, color: e.color, asesor: inAsesor.value.trim() || e.aseguradora || "", supervisor: inSup.value.trim(), ot: e.ot, ubicacion: ubic,
+        correcciones: estado === "problema" ? Array.from(marcadas) : [], nota: notes.value.trim(), fechaISO: ccFechaElegida(), registroISO: ccRegistroSel, cambiada: ccFechaCambiada, por: currentUser.username,
+        pasoAEntrega: movidoAEntrega, fechaProblema: e.cc && e.cc.fechaProblema });
     }
     async function guardar(){
       if(inSup.value.trim()){
@@ -9253,7 +9404,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       try{
         const modoEnv = (document.getElementById("ccEnvioModo") || {}).value || "imagen";
         if(modoEnv === "imagen"){
-          await ccCompartirTarjeta({ plate: e.plate, estado, correcciones: e.cc ? e.cc.correcciones : [], nota: e.cc ? e.cc.nota : "", fechaISO: ccFechaElegida(), registroISO: ccRegistroSel || ccFechaElegida(), cambiada: ccFechaCambiada,
+          await ccCompartirTarjeta({ fechaProblema: e.cc && e.cc.fechaProblema, plate: e.plate, estado, correcciones: e.cc ? e.cc.correcciones : [], nota: e.cc ? e.cc.nota : "", fechaISO: ccFechaElegida(), registroISO: ccRegistroSel || ccFechaElegida(), cambiada: ccFechaCambiada,
             modelo: e.modelo, color: e.color, asesor: inAsesor.value.trim() || e.aseguradora, ot: e.ot, zona: zl ? zonaConSector(zl, campoObj ? campoObj.campo : "") : "", campo: campoObj ? campoObj.campo : "", por: currentUser ? currentUser.username : "", foto },
             `${[ccMencion(), e.plate + " · " + (estado === "ok" ? "Listo CC" : "Requiere correcciones")].filter(Boolean).join(" ")}`);
         }
@@ -9332,7 +9483,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     document.getElementById("avaTabBusqueda").classList.toggle("active", v === "busqueda");
     document.getElementById("avaTabZona").classList.toggle("active", v === "zona");
     avaAjustarZona();
-    if(ag) avaRenderPanel(true);
+    if(ag){ avaRenderPanel(true); setTimeout(()=>{ try{ const pi = document.getElementById("avaPanelPlaca"); if(pi && !document.querySelector(".modalOverlay.show")) pi.focus({ preventScroll:true }); }catch(e){} }, 200); }
     if(esBusquedaAgrega() && !ag && !en){
       setTimeout(()=>{ try{ if(!document.querySelector(".modalOverlay.show")) document.getElementById("globalSearch").focus({ preventScroll:true }); }catch(e){} }, 150);
     }
@@ -9434,7 +9585,34 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       circ.querySelectorAll(".ccOpt").forEach(b=> b.className = "ccOpt" + (b.dataset.v === circulacion ? (circulacion === "no" ? " sel bad" : " sel ok") : ""));
       llaveBox.querySelectorAll(".ccOpt").forEach(b=> b.className = "ccOpt" + (b.dataset.v === llave ? " sel ok" : ""));
       nextBtn.disabled = !((!asesorReq || asesor.value.trim()) && modelo.value.trim() && (!colorReq || color.value.trim()) && circulacion && llave);
+      rapidoBox.querySelectorAll("button").forEach(b => b.disabled = nextBtn.disabled);
     }
+    // Atajo: con los datos completos, un toque agrega el vehículo directo en uno de los últimos lugares usados (sin pasar por zona, espacio y confirmación).
+    const rapido = document.getElementById("avaAddRapido"), rapidoBox = document.getElementById("avaAddRapidoBtns");
+    const recientes = destinosRecientes({ nuevo: true }).slice(0, 3);
+    rapido.style.display = recientes.length ? "" : "none";
+    rapidoBox.innerHTML = recientes.map(r => `<button type="button" class="ccOpt" data-rz="${escapeAttrLike(r.z)}" data-rc="${escapeAttrLike(String(r.c))}" disabled>📍 ${escapeHtml(zoneInfo(r.z).label)} · ${escapeHtml(String(r.c))}</button>`).join("");
+    function onRapido(ev){
+      const b = ev.target.closest("button[data-rz]"); if(!b || b.disabled) return;
+      const datos = { plate, aseguradora: asesor.value.trim(), modelo: modelo.value.trim(), color: color.value.trim(), circulacion, llave, ot: normalizarOT(document.getElementById("avaOT").value) };
+      cerrar();
+      qrAbrirMover({ nuevo: datos });
+      qrMoveZone = b.getAttribute("data-rz"); qrMoveCampo = b.getAttribute("data-rc"); qrMoveEstac = false;
+      qrDibujarMover();
+      const cb = document.getElementById("qrMoveConfirmBtn");
+      if(!cb.disabled) cb.click(); // si algo lo impide, queda abierta la pantalla de lugar para terminar a mano
+    }
+    // Enter pasa al siguiente campo; en el último, sigue al lugar.
+    const orden = [asesor, modelo, color, document.getElementById("avaOT")];
+    function onEnter(ev){
+      if(ev.key !== "Enter") return;
+      ev.preventDefault();
+      const i = orden.indexOf(ev.target);
+      let sig = null; for(let k = i + 1; k < orden.length; k++){ if(orden[k].offsetParent !== null){ sig = orden[k]; break; } }
+      if(sig) sig.focus(); else if(!nextBtn.disabled) nextBtn.click(); else ev.target.blur();
+    }
+    rapidoBox.addEventListener("click", onRapido);
+    orden.forEach(i => i.addEventListener("keydown", onEnter));
     function onCirc(ev){ const b = ev.target.closest(".ccOpt"); if(b){ circulacion = b.dataset.v; pintar(); } }
     function onLlave(ev){ const b = ev.target.closest(".ccOpt"); if(b){ llave = b.dataset.v; pintar(); } }
     function cerrar(){
@@ -9442,6 +9620,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       circ.removeEventListener("click", onCirc); llaveBox.removeEventListener("click", onLlave);
       asesor.removeEventListener("input", pintar); modelo.removeEventListener("input", pintar); color.removeEventListener("input", pintar);
       nextBtn.removeEventListener("click", onNext); cancelBtn.removeEventListener("click", cerrar);
+      rapidoBox.removeEventListener("click", onRapido); orden.forEach(i => i.removeEventListener("keydown", onEnter));
     }
     function onNext(){
       const datos = { plate, aseguradora: asesor.value.trim(), modelo: modelo.value.trim(), color: color.value.trim(), circulacion, llave, ot: normalizarOT(document.getElementById("avaOT").value) };
@@ -9473,6 +9652,62 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if(esCC) ccRenderPanel();
   }
   // ===== Bitácora de revisiones de Control de Calidad + Excel (solo usuario CC, con código) =====
+  // ===== Seguridad: bitácora compartida, revisión periódica y panel del admin (el escudo base está al inicio del archivo) =====
+  const SEG_KEY = "inventario_parqueo_seg_v1";
+  document.addEventListener("click", ev => {
+    const b = ev.target.closest && ev.target.closest("[data-quien-chip]");
+    if(b){ const i = document.getElementById("entregaQuien"); if(i) i.value = b.textContent; }
+  });
+  async function segEnviarPendientes(){
+    const S = window.__shield; if(!S || !currentUser) return;
+    const q = S.tomarPendientes(); if(!q.length) return;
+    try{
+      for(const e of q) await appendLog(SEG_KEY, Object.assign({ usuario: currentUser.username }, e), 200);
+    }catch(err){ S.devolver(q); }
+  }
+  function segRevisar(){
+    const S = window.__shield; if(!S) return;
+    try{ if(typeof state !== "undefined" && state) S.escanear(state, "inventario"); }catch(e){}
+    try{ S.integridad(); }catch(e){}
+    segEnviarPendientes();
+  }
+  let segIniciado = false;
+  async function segIniciar(){
+    if(segIniciado || !window.__shield) return; segIniciado = true;
+    window.__shieldAviso = () => { setTimeout(segEnviarPendientes, 1500); };
+    setTimeout(segRevisar, 5000);
+    setInterval(()=>{ if(currentUser && !document.hidden) segRevisar(); }, 3 * 60 * 1000);
+    if(currentUser && currentUser.role === "admin"){
+      setTimeout(async ()=>{
+        try{
+          const lista = await readLog(SEG_KEY);
+          const visto = Number(localStorage.getItem("sec_visto") || 0);
+          const nuevas = (lista || []).filter(x => new Date(x.ts).getTime() > visto).length;
+          if(nuevas) showToast(`🛡️ ${nuevas} alerta${nuevas === 1 ? "" : "s"} de seguridad sin revisar (Mantenimiento → Seguridad)`, 7000, true);
+        }catch(e){}
+      }, 6000);
+    }
+  }
+  async function segAbrirPanel(){
+    if(!(currentUser && currentUser.role === "admin")) return;
+    const S = window.__shield; if(!S){ showToast("El escudo de seguridad no está activo", 4000, true); return; }
+    while(true){
+      segRevisar();
+      await new Promise(r => setTimeout(r, 600));
+      const nube = (await readLog(SEG_KEY)) || [];
+      const loc = S.locales();
+      const todo = nube.concat(loc.filter(l => !nube.some(n => n.ts === l.ts && n.tipo === l.tipo))).sort((a, b) => new Date(b.ts) - new Date(a.ts));
+      const rec = todo.filter(x => Date.now() - new Date(x.ts) < 7 * 86400000);
+      const ig = S.integridad();
+      const fmt = iso => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString("es-CR", { day:"numeric", month:"short" }) + " " + d.toLocaleTimeString("es-CR", { hour:"2-digit", minute:"2-digit" }); };
+      const filas = todo.slice(0, 25).map(x => `<div style="padding:7px 0;border-bottom:1px solid #e6e9eb;text-align:left;"><strong>${escapeHtml(x.tipo || "")}</strong> <span style="color:#6b7378;">· ${escapeHtml(fmt(x.ts))}${x.usuario ? " · " + escapeHtml(x.usuario) : ""}${x.disp ? " · 📱" + escapeHtml(x.disp) : ""}</span><br><span style="font-size:.92rem;word-break:break-word;">${escapeHtml(x.detalle || "")}</span></div>`).join("");
+      const estado = rec.length ? `<div style="background:#fdecea;border:2px solid #b3261e;border-radius:12px;padding:10px;font-weight:700;color:#b3261e;">🔴 ${rec.length} alerta${rec.length === 1 ? "" : "s"} en los últimos 7 días</div>` : `<div style="background:#e7f6f0;border:2px solid #1d8a68;border-radius:12px;padding:10px;font-weight:700;color:#1d8a68;">🟢 Sin alertas en los últimos 7 días</div>`;
+      const prot = ["Solo se cargan scripts de las librerías esperadas (Excel, gráficos, Firebase)", "Se bloquean conexiones a sitios no permitidos (sacar datos hacia afuera)", "Todo texto que llega a la pantalla se revisa: se quitan scripts, marcos y eventos escondidos", "Los datos del inventario se escanean en busca de código escondido", "Quedan prohibidos los objetos incrustados y los formularios hacia afuera"].map(t => `<li>${escapeHtml(t)}</li>`).join("");
+      const ok = await confirmGrande("🛡️ Seguridad", `${estado}<div style="margin-top:10px;font-size:.92rem;text-align:left;"><strong>Revisión ahora:</strong> ${ig.scripts} scripts externos, ${ig.ajenos} no esperados, ${ig.recursosAjenos} recursos de sitios ajenos.${ig.notas.length ? "<br>" + escapeHtml(ig.notas.join(" · ")) : ""}</div><div style="max-height:34vh;overflow:auto;margin-top:8px;">${filas || '<div style="color:#6b7378;padding:8px;">No hay alertas registradas.</div>'}</div><details style="margin-top:8px;text-align:left;font-size:.9rem;"><summary>Protecciones activas</summary><ul style="margin:6px 0 0 18px;padding:0;">${prot}</ul></details><div style="margin-top:8px;font-size:.85rem;color:#6b7378;text-align:left;">Las alertas no borran ni cambian datos: solo avisan. Si ves algo que no reconocés, cambiá las contraseñas y revisá los archivos del repositorio.</div>`, "Revisar de nuevo");
+      try{ localStorage.setItem("sec_visto", String(Date.now())); }catch(e){}
+      if(!ok) return;
+    }
+  }
   // ===== Ayudas de control de calidad: revisión repetida, "volver a revisar" y listos sin entrega =====
   function ccMismoDia(iso){ const d = new Date(iso), h = new Date(); return !isNaN(d) && d.toDateString() === h.toDateString(); }
   function ccHoraTxt(iso){ return new Date(iso).toLocaleTimeString("es-CR", { hour: "2-digit", minute: "2-digit" }); }
@@ -9543,7 +9778,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const col = ok ? "#1d8a68" : "#b3261e", colSuave = ok ? "#e7f6f0" : "#fdecea";
     const medir = document.createElement("canvas").getContext("2d");
     medir.font = "700 30px Arial, sans-serif";
-    const obs = ok ? (d.nota ? [d.nota] : []) : (d.correcciones || []).concat(d.nota ? [d.nota] : []);
+    const obs = []; // el comprobante no detalla las correcciones, solo el resultado
     const obsLineas = [];
     obs.forEach(o => ccLineasTexto(medir, o, W - pad * 2 - 60).forEach((l, i) => obsLineas.push({ t: l, primera: i === 0 })));
     let foto = null, fw = 0, fh = 0;
@@ -9551,7 +9786,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       try{
         const url = URL.createObjectURL(d.foto);
         foto = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
-        fw = W - pad * 2; fh = Math.min(520, Math.round(fw * foto.naturalHeight / foto.naturalWidth));
+        fw = 340; fh = 340; // cuadrito
         foto._url = url;
       }catch(e){ foto = null; }
     }
@@ -9565,7 +9800,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     filas.push([d.cambiada ? "Se hizo el" : "Fecha y hora", fmt(fecha)]);
     if(d.cambiada) filas.push(["Registrada el", fmt(reg)]);
     if(d.por) filas.push(["Revisó", d.por]);
-    const H = 410 + filas.length * 58 + (obsLineas.length ? 74 + obsLineas.length * 42 : 0) + (foto ? fh + 40 : 0) + 40 + 80;
+    if(ok && d.fechaProblema){ const dd = Math.max(0, Math.floor((new Date(d.fechaISO) - new Date(d.fechaProblema)) / 86400000)); filas.push(["Corregido", "reportado el " + new Date(d.fechaProblema).toLocaleDateString("es-CR", { day:"2-digit", month:"2-digit", year:"numeric" }) + (dd ? " · " + dd + (dd === 1 ? " día" : " días") : " · mismo día")]); }
+    const H = 410 + filas.length * 58 + (obsLineas.length ? 74 + obsLineas.length * 42 : 0) + (foto ? fh + 50 : 0) + 40 + 80;
     const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
     const c = cv.getContext("2d");
     c.fillStyle = "#ffffff"; c.fillRect(0, 0, W, H);
@@ -9605,9 +9841,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
     if(foto){
       y += 10;
-      c.save(); rrect(c, pad, y, fw, fh, 14); c.clip(); c.drawImage(foto, pad, y, fw, fh); c.restore();
+      c.fillStyle = "#6b7378"; c.font = "800 22px Arial, sans-serif"; c.fillText("FOTO DE LA REVISIÓN", pad, y + 18); y += 30;
+      const lado = Math.min(foto.naturalWidth, foto.naturalHeight), sx = (foto.naturalWidth - lado) / 2, sy = (foto.naturalHeight - lado) / 2;
+      c.save(); rrect(c, pad, y, fw, fh, 14); c.clip(); c.drawImage(foto, sx, sy, lado, lado, pad, y, fw, fh); c.restore();
+      c.lineWidth = 3; c.strokeStyle = "#d7dadc"; rrect(c, pad, y, fw, fh, 14); c.stroke();
       try{ URL.revokeObjectURL(foto._url); }catch(e){}
-      y += fh + 30;
+      y += fh + 20;
     }
     c.fillStyle = "#1e2326"; c.fillRect(0, H - 80, W, 80);
     c.fillStyle = "#ffffffd0"; c.font = "600 24px Arial, sans-serif";
@@ -9660,6 +9899,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }catch(e){ showToast("No se pudo guardar el código. Probá de nuevo.", 4000, true); }
   }
   document.getElementById("ccCodigoBtn").addEventListener("click", ccAdminCambiarCodigo);
+  document.getElementById("segBtn").addEventListener("click", segAbrirPanel);
   // ---- Observaciones más usadas primero ----
   function ccFreq(){ try{ return JSON.parse(localStorage.getItem("cc_freq") || "{}") || {}; }catch(e){ return {}; } }
   function ccFreqSumar(lista){ try{ const f = ccFreq(); (lista || []).forEach(o => { f[o] = (f[o] || 0) + 1; }); localStorage.setItem("cc_freq", JSON.stringify(f)); }catch(e){} }
@@ -9677,6 +9917,34 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }catch(e){ b.disabled = false; b.textContent = "🎤 Dictar observación"; }
   });
   // ---- Aviso al asesor por WhatsApp (con su número guardado, abre el chat directo) ----
+  // Mensaje de WhatsApp de una revisión de CC. d: { estado, plate, modelo, color, asesor, supervisor, ot, ubicacion, correcciones[], nota, fechaISO, registroISO, cambiada, por, pasoAEntrega, fechaProblema, recordatorio }
+  function ccArmarTexto(d){
+    const num = ["1️⃣","2️⃣","3️⃣","4️⃣","5️⃣","6️⃣","7️⃣","8️⃣","9️⃣"];
+    const fh = iso => { const x = new Date(iso); return x.toLocaleDateString("es-CR", { day:"numeric", month:"short", year:"numeric" }) + " · " + x.toLocaleTimeString("es-CR", { hour:"2-digit", minute:"2-digit" }); };
+    const ok = d.estado === "ok";
+    const L = [ccMencion(), ""];
+    L.push(d.recordatorio ? `🔔 *RECORDATORIO · CORRECCIONES PENDIENTES* — *${d.plate.toUpperCase()}*`
+      : ok ? `✅ *VEHÍCULO LISTO CC* — *${d.plate.toUpperCase()}*` : `🚨 *REQUIERE CORRECCIONES* — *${d.plate.toUpperCase()}*`);
+    const veh = [d.modelo, d.color].filter(Boolean).join(" · ");
+    if(veh) L.push(`🚘 ${veh}`);
+    const quien = [d.asesor ? `🧑‍💼 ${d.asesor}` : "", d.supervisor ? `👔 ${d.supervisor}` : "", d.ot ? `🧾 OT ${d.ot}` : ""].filter(Boolean);
+    if(quien.length) L.push(quien.join("   "));
+    if(d.ubicacion) L.push(`📍 ${d.ubicacion}`);
+    if(ok && d.pasoAEntrega) L.push("🚚 Pasó a los espacios de entrega");
+    // El detalle de las correcciones no se envía por WhatsApp: solo el estado (se ve en la app y en el Excel).
+    if(ok && d.fechaProblema){
+      const dias = Math.max(0, Math.floor((new Date(d.fechaISO) - new Date(d.fechaProblema)) / 86400000));
+      L.push(`🔁 Corregido (reportado el ${new Date(d.fechaProblema).toLocaleDateString("es-CR", { day:"numeric", month:"short" })}${dias ? " · " + dias + (dias === 1 ? " día" : " días") : " · mismo día"})`);
+    }
+    L.push("");
+    if(d.recordatorio && d.fechaISO){
+      const dias = Math.max(0, Math.floor((Date.now() - new Date(d.fechaISO)) / 86400000));
+      L.push(`⏳ Pendiente ${dias === 0 ? "desde hoy" : dias === 1 ? "desde hace 1 día" : "desde hace " + dias + " días"}`);
+    }
+    L.push(`📅 ${fh(d.fechaISO)}${d.cambiada ? " (registrada " + fh(d.registroISO || d.fechaISO) + ")" : ""}`);
+    if(d.por) L.push(`🛡️ Revisó: ${d.por}`);
+    return L.join("\n");
+  }
   // Siempre abre el menú de compartir para elegir el grupo de WhatsApp donde se avisa.
   function ccMencion(){ return "@"; } // solo el "@": el nombre se completa a mano en WhatsApp
   async function ccEnviarWA(texto){
@@ -9686,8 +9954,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }catch(err){ /* compartir cancelado */ }
   }
   function ccTextoListo(e, zona, campo, fechaISO){
-    const f = new Date(fechaISO).toLocaleDateString("es-CR", { day:"numeric", month:"short", year:"numeric" });
-    return [ccMencion(), `*${e.plate.toUpperCase()}*`, "", "✅ *Vehículo Listo CC*", ...(e.aseguradora ? [`🧑‍💼 *Asesor:* ${e.aseguradora}`] : []), ...(e.modelo ? [`🚘 *Modelo:* ${e.modelo}`] : []), ...(e.color ? [`🎨 *Color:* ${e.color}`] : []), ...(zona ? [`📍 *Zona:* ${zona}${campo ? " · Campo: " + campo : ""}`] : []), `📅 *Fecha:* ${f}`, `🛡️ *Revisó:* ${currentUser ? currentUser.username : ""}`].join("\n");
+    return ccArmarTexto({ estado: "ok", plate: e.plate, modelo: e.modelo, color: e.color, asesor: e.aseguradora, ot: e.ot, ubicacion: zona ? zona + (campo ? " · Campo " + campo : "") : "",
+      fechaISO, por: currentUser ? currentUser.username : "", fechaProblema: e.cc && e.cc.fechaProblema });
   }
   // Después de dejar un vehículo en Listo CC: ofrece avisar al asesor (un toque).
   async function ccOfrecerAvisoListo(e, zona, campo, fechaISO){
@@ -9695,7 +9963,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const si = await confirmGrande("📲 ¿Avisar que está listo?", `<div class="bigPlate">${escapeHtml(e.plate)}</div><p style="font-size:1.05rem;margin:8px 0;">Se prepara el mensaje${asesor ? " para <b>" + escapeHtml(asesor) + "</b>" : ""}. Elegís el grupo de WhatsApp; el mensaje empieza con <b>@</b>.</p>`, "Sí, avisar");
     if(!si) return;
     if(ccModoEnvio() === "imagen"){
-      await ccCompartirTarjeta({ plate: e.plate, estado: "ok", correcciones: [], nota: "", fechaISO, modelo: e.modelo, color: e.color, asesor: e.aseguradora, ot: e.ot, zona, campo, por: currentUser ? currentUser.username : "" }, `${[ccMencion(), e.plate + " · Listo CC"].filter(Boolean).join(" ")}`);
+      await ccCompartirTarjeta({ fechaProblema: e.cc && e.cc.fechaProblema, plate: e.plate, estado: "ok", correcciones: [], nota: "", fechaISO, modelo: e.modelo, color: e.color, asesor: e.aseguradora, ot: e.ot, zona, campo, por: currentUser ? currentUser.username : "" }, `${[ccMencion(), e.plate + " · Listo CC"].filter(Boolean).join(" ")}`);
     } else await ccEnviarWA(ccTextoListo(e, zona, campo, fechaISO));
   }
   async function ccAvisarTodosAsesor(asesor){
@@ -9706,7 +9974,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }));
     if(!lista.length){ showToast("Ese asesor no tiene pendientes"); return; }
     lista.sort((a, b) => new Date(a.x.cc.fecha) - new Date(b.x.cc.fecha));
-    const partes = lista.map(({ x, zk, campo }) => { const corr = (x.cc.correcciones || []).concat(x.cc.nota ? [x.cc.nota] : []).map(t => `   • ${t}`).join("\n"); return `*${x.plate.toUpperCase()}*${x.modelo ? " — " + x.modelo : ""}\n📍 ${zonaConSector(zoneInfo(zk).label, campo)} · Campo ${campo}\n${corr}`; });
+    const partes = lista.map(({ x, zk, campo }) => { const dias = Math.max(0, Math.floor((Date.now() - new Date(x.cc.fecha)) / 86400000)); return `🚨 *${x.plate.toUpperCase()}*${x.modelo ? " — " + x.modelo : ""}\n📍 ${zonaConSector(zoneInfo(zk).label, campo)} · Campo ${campo}\n⏳ ${dias === 0 ? "desde hoy" : dias === 1 ? "hace 1 día" : "hace " + dias + " días"}`; });
     const t = [ccMencion(), `🚨 *CC — correcciones pendientes (${lista.length})*`, `🧑‍💼 *Asesor:* ${asesor}`, "", partes.join("\n\n")].join("\n");
     await ccEnviarWA(t);
   }
@@ -9983,13 +10251,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const e = found.platesArray[found.plateIdx], c = e.cc || {};
     const campoObj = state.zones[found.zoneKey][found.campoIdx];
     const aDest = c.avisarAsesor || e.aseguradora || "", sDest = c.avisarSupervisor || "";
-    const corr = (c.correcciones || []).map(x => `• ${x}`);
-    if(c.nota) corr.push(`• ${c.nota}`);
-    const t = [ccMencion(), `*${e.plate.toUpperCase()}*`, "", "🚨 *RECORDATORIO CC — correcciones pendientes* 🚨",
-      ...((aDest || sDest) ? [`📣 *Para:* ${[aDest ? "🧑‍💼 " + aDest + " (asesor)" : "", sDest ? "👔 " + sDest + " (supervisor)" : ""].filter(Boolean).join("  ·  ")}`] : []),
-      ...(e.modelo ? [`🚘 *Modelo:* ${e.modelo}`] : []), ...(e.color ? [`🎨 *Color:* ${e.color}`] : []),
-      `📍 *Zona:* ${zonaConSector(zoneInfo(found.zoneKey).label, campoObj.campo)} · Campo: ${campoObj.campo}`,
-      "", "🔧 *Correcciones:*", ...corr].join("\n");
+    const t = ccArmarTexto({ estado: "problema", recordatorio: true, plate: e.plate, modelo: e.modelo, color: e.color, asesor: aDest, supervisor: sDest, ot: e.ot,
+      ubicacion: `${zonaConSector(zoneInfo(found.zoneKey).label, campoObj.campo)} · Campo ${campoObj.campo}`, correcciones: c.correcciones || [], nota: c.nota || "", fechaISO: c.fecha || new Date().toISOString(), por: c.por || "" });
     try{
       if(navigator.share) await navigator.share({ text: t });
       else window.open("https://wa.me/?text=" + encodeURIComponent(t), "_blank");
@@ -12820,7 +13083,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
             const items = similares.map(s=>{
               const zi = zoneInfo(s.zoneKey);
               const campo = state.zones[s.zoneKey][s.campoIdx].campo;
-              return `<button type="button" class="useSimilarBtn" data-plate="${escapeAttrLike(s.plate)}">${s.plate}</button> (${zi.label}, campo ${campo})`;
+              return `<button type="button" class="useSimilarBtn" data-plate="${escapeAttrLike(s.plate)}">${escapeHtml(s.plate)}</button> (${escapeHtml(zi.label)}, campo ${escapeHtml(String(campo))})`;
             }).join(", ");
             newSimilarWarn.innerHTML = `<span class="dupWarnIcon">🔍</span><span class="similarList">¿Es alguna de estas? ${items}</span>`;
             newSimilarWarn.style.display = "flex";
@@ -15463,6 +15726,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     try{ if(canExport()) cargarMovimientos(); }catch(e){}
     document.getElementById("authGate").style.display = "none";
     document.getElementById("appRoot").style.display = "block";
+    try{ segIniciar(); }catch(e){}
     try{ if(window.Fx && currentUser){ window.Fx.setUser(currentUser.username, currentUser.role === "admin"); setTimeout(()=>{ try{ window.Fx.bienvenida(); }catch(e){} }, 700); } }catch(e){}
     try{ setTimeout(()=>{ try{ latidoDispositivo(); iniciarEscuchaTiempoReal(); }catch(e){} }, 1500); }catch(e){}
     try{
@@ -16802,7 +17066,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       content.innerHTML =
         section("Placas duplicadas (registradas en más de un lugar)", duplicadas.length, duplicadas, list => {
           const primero = list[0];
-          return `<button type="button" class="dataHealthItemBtn" data-zone="${primero.zoneKey}">${escapeHtml(primero.placa)} — en ${list.map(r=>`${r.zoneLabel} campo ${r.campo}`).join(" y ")}</button>`;
+          return `<button type="button" class="dataHealthItemBtn" data-zone="${primero.zoneKey}">${escapeHtml(primero.placa)} — en ${list.map(r=>`${escapeHtml(r.zoneLabel)} campo ${escapeHtml(String(r.campo))}`).join(" y ")}</button>`;
         }) +
         section("Campos/líneas sin capacidad definida", camposSinCap.length, camposSinCap, c =>
           `<button type="button" class="dataHealthItemBtn" data-zone="${c.zoneKey}">${escapeHtml(c.zoneLabel)} · campo ${escapeHtml(c.campo)}</button>`
@@ -18311,7 +18575,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
             const items = similares.map(s=>{
               const zi = zoneInfo(s.zoneKey);
               const campo = state.zones[s.zoneKey][s.campoIdx].campo;
-              return `<button type="button" class="useSimilarBtn" data-plate="${escapeAttrLike(s.plate)}">${s.plate}</button> (${zi.label}, campo ${campo})`;
+              return `<button type="button" class="useSimilarBtn" data-plate="${escapeAttrLike(s.plate)}">${escapeHtml(s.plate)}</button> (${escapeHtml(zi.label)}, campo ${escapeHtml(String(campo))})`;
             }).join(", ");
             spaceSimilarWarn.innerHTML = `<span class="dupWarnIcon">🔍</span><span class="similarList">¿Es alguna de estas? ${items}</span>`;
             spaceSimilarWarn.style.display = "flex";
@@ -18979,7 +19243,7 @@ if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
     try{
       const r = await fetch(location.pathname + location.search, { cache: "no-store", headers: { "Accept": "text/html" } });
       if(!r.ok) return;
-      const v = leer((await r.text()).slice(0, 4000));
+      const v = leer((await r.text()).slice(0, 30000));
       if(v && v !== mia){ nueva = v; badge.classList.add("show"); }
     }catch(e){ /* sin señal: se vuelve a intentar luego */ }
     finally{ ocupado = false; }
